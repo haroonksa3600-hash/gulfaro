@@ -41,6 +41,7 @@ import { ForgotPasswordPage } from './components/ForgotPasswordPage';
 import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { VerifyEmailPage } from './components/VerifyEmailPage';
 import { AdBanner } from './components/AdBanner';
+import { AdsterraPopunder } from './components/AdsterraPopunder';
 import { LegalModal, CookieConsentBanner } from './components/LegalModals';
 import { Footer } from './components/Footer';
 import { JobNotFoundView } from './components/JobNotFoundView';
@@ -257,6 +258,29 @@ export default function App() {
     normalizedRoutePath.startsWith('/admin/') ||
     normalizedRoutePath === '/super-admin' ||
     normalizedRoutePath.startsWith('/super-admin/');
+
+  const isAuthOrAccountRoute =
+    normalizedRoutePath === '/verify-email' ||
+    normalizedRoutePath.startsWith('/verify-email/') ||
+    normalizedRoutePath === '/forgot-password' ||
+    normalizedRoutePath.startsWith('/forgot-password/') ||
+    normalizedRoutePath === '/reset-password' ||
+    normalizedRoutePath.startsWith('/reset-password/') ||
+    normalizedRoutePath === '/unauthorized' ||
+    normalizedRoutePath === '/post-job' ||
+    normalizedRoutePath === '/post' ||
+    normalizedRoutePath === '/my-job-posts' ||
+    normalizedRoutePath === '/manage-jobs' ||
+    activeTab === 'auth' ||
+    activeTab === 'dashboard' ||
+    activeTab === 'my-jobs';
+
+  const isMaintenanceOrShutdown = Boolean(
+    publicConfig?.emergency?.emergencyShutdown || publicConfig?.emergency?.maintenanceMode
+  );
+
+  const isPublicPopunderEligible =
+    !isAdminPortalRoute && !isAuthOrAccountRoute && !isMaintenanceOrShutdown;
 
   // Feature-detected WebMCP registration (read-only public tools on non-admin routes only)
   useEffect(() => {
@@ -1675,6 +1699,8 @@ export default function App() {
         isInstalled={isPWAInstalled}
         platformOverride={modalPlatform}
       />
+
+      <AdsterraPopunder enabled={isPublicPopunderEligible} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { getJobCategoryName, jobMatchesCategoryFilter } from '../data/categories
 import { isJobActiveAndUnexpired } from '../data/gccDirectory';
 import { storageService } from '../services/storage';
 import { buildTelHref, buildWhatsAppChatUrl } from '../utils/phoneContact';
+import { JobDetailAdBanner } from './AdBanner';
 import {
   PhoneCall,
   Mail,
@@ -376,6 +377,9 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                 </div>
               </div>
             )}
+
+            {/* Dedicated Job Details Adsterra Placement (between Job Overview & Position Details) */}
+            <JobDetailAdBanner jobId={job.id} />
 
             {/* Position Details */}
             {(() => {
