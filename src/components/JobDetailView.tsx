@@ -5,7 +5,6 @@ import { getJobCategoryName, jobMatchesCategoryFilter } from '../data/categories
 import { isJobActiveAndUnexpired } from '../data/gccDirectory';
 import { storageService } from '../services/storage';
 import { buildTelHref, buildWhatsAppChatUrl } from '../utils/phoneContact';
-import { AdBanner } from './AdBanner';
 import {
   PhoneCall,
   Mail,
@@ -607,9 +606,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                 <span>Share via WhatsApp</span>
               </a>
             </div>
-
-            {/* Ad Container (Separated with generous margin) */}
-            <AdBanner type="rectangle" />
 
             {/* Similar Active Vacancies */}
             {similarJobs.length > 0 && (

@@ -1719,11 +1719,6 @@ export async function getSiteSettings(): Promise<SiteSettings> {
         ...(saved.cms?.announcementBanner || {})
       }
     },
-    adsense: {
-      ...DEFAULT_SITE_SETTINGS.adsense,
-      ...(saved.adsense || {}),
-      slots: { ...DEFAULT_SITE_SETTINGS.adsense.slots, ...(saved.adsense?.slots || {}) }
-    },
     emergency: { ...DEFAULT_SITE_SETTINGS.emergency, ...(saved.emergency || {}) }
   };
 }

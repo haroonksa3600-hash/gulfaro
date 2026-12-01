@@ -136,7 +136,7 @@ export const PublicInfoPages: React.FC<PublicInfoPagesProps> = ({
     },
     'cookie-policy': {
       title: 'Cookie Policy',
-      subtitle: 'Details on essential session storage, user preferences, and third-party advertising cookies including Google AdSense.',
+      subtitle: 'Details on essential session storage, user preferences, and third-party advertising cookies including Adsterra.',
       icon: <Cookie className="w-5 h-5 text-teal-400" />
     }
   };
@@ -384,18 +384,13 @@ export const PublicInfoPages: React.FC<PublicInfoPagesProps> = ({
               </section>
 
               <section className="space-y-2 bg-teal-50/70 border border-teal-200 rounded-xl p-5">
-                <h2 className="text-lg font-bold text-teal-950">3. Third-Party Advertising & Google AdSense</h2>
+                <h2 className="text-lg font-bold text-teal-950">3. Third-Party Advertising &amp; Adsterra</h2>
                 <p className="text-teal-950">
-                  Gulfaro may display third-party advertisements served through <strong>Google AdSense</strong> and other accredited advertising networks to support free public access to job listings and career guides.
+                  Gulfaro displays third-party advertisements served through <strong>Adsterra</strong> to support free public access to job listings and career guides.
                 </p>
                 <ul className="space-y-1.5 list-disc pl-5 text-teal-900">
-                  <li><strong>Use of Advertising Cookies:</strong> Third-party vendors, including Google, use cookies to serve ads based on a visitor’s prior visits to Gulfaro or other websites on the internet.</li>
-                  <li><strong>Personalized Advertising:</strong> Google’s use of advertising cookies enables it and its partners to serve relevant ads to users based on their browsing visits to this site and/or other sites across the web.</li>
-                  <li><strong>Managing Preferences & Opt-Out:</strong> Visitors may opt out of personalized advertising at any time by visiting{' '}
-                    <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer" className="font-bold underline">
-                      Google Ads Settings (adssettings.google.com)
-                    </a>{' '}
-                    or by managing third-party vendor cookies via{' '}
+                  <li><strong>Use of Advertising Cookies:</strong> Third-party advertising partners such as Adsterra may use cookies or standard browser technologies to deliver ads, measure ad performance, and prevent repetitive impressions.</li>
+                  <li><strong>Managing Preferences &amp; Opt-Out:</strong> Visitors may manage or block third-party advertising cookies through their browser privacy settings or via{' '}
                     <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" className="font-bold underline">
                       aboutads.info
                     </a>.
@@ -503,18 +498,14 @@ export const PublicInfoPages: React.FC<PublicInfoPagesProps> = ({
                 <ul className="space-y-2 list-disc pl-5">
                   <li><strong>Essential Functionality & Session Storage:</strong> Required to maintain signed-in account sessions, store bookmarked jobs, and record your cookie consent notice dismissal.</li>
                   <li><strong>Security & Integrity:</strong> Supports safe password recovery, verification tokens, and protection against automated abuse.</li>
-                  <li><strong>Third-Party Advertising Cookies (Google AdSense):</strong> Advertising partners including Google may set cookies to deliver relevant ads, measure ad performance, and limit repetitive ad impressions.</li>
+                  <li><strong>Third-Party Advertising Cookies (Adsterra):</strong> Our advertising partner Adsterra may set cookies to deliver relevant display ads, measure ad performance, and limit repetitive ad impressions.</li>
                 </ul>
               </section>
 
               <section className="space-y-2">
                 <h2 className="text-lg font-bold text-slate-900">3. Managing & Disabling Cookies</h2>
                 <p>
-                  You can clear or block cookies through your browser settings at any time. To adjust or opt out of personalized Google advertising cookies, visit{' '}
-                  <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer" className="text-teal-700 font-semibold hover:underline">
-                    Google Ads Settings
-                  </a>{' '}
-                  or{' '}
+                  You can clear or block cookies through your browser settings at any time. To manage third-party interest-based advertising preferences, you can also visit{' '}
                   <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" className="text-teal-700 font-semibold hover:underline">
                     www.aboutads.info
                   </a>. Disabling essential browser storage may affect saved jobs or signed-in sessions.

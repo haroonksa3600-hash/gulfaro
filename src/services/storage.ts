@@ -1,6 +1,5 @@
 import { JobAd, User, GccCountry, GCC_COUNTRIES } from '../types/job';
 import { INITIAL_JOB_ADS } from '../data/seedJobs';
-import { AdSenseConfig, DEFAULT_ADSENSE_CONFIG } from '../types/adsense';
 import { resolveJobCategoryId } from '../data/categories';
 import { apiUrl, isMissingProductionBackendConfig } from './apiConfig';
 
@@ -11,7 +10,6 @@ const STORAGE_KEY_ALL_USERS = 'golfaro_all_users_v1';
 export const STORAGE_KEY_GULFARO_USERS = 'gulfaro_users';
 export const STORAGE_KEY_SESSION = 'gulfaro_session';
 const STORAGE_KEY_AUTH_TOKEN = 'gulfaro_auth_token_v1';
-const STORAGE_KEY_ADSENSE = 'golfaro_adsense_config_v1';
 
 export const DEMO_USERS: User[] = [
   {
@@ -163,29 +161,12 @@ class StorageService {
   private savedJobIds: Set<string> = new Set();
   private users: User[] = [];
   private currentUser: User | null = null;
-  private adSenseConfig: AdSenseConfig = DEFAULT_ADSENSE_CONFIG;
 
   constructor() {
     this.init();
   }
 
   private init() {
-    // Load AdSense configuration
-    try {
-      const storedAdSense = localStorage.getItem(STORAGE_KEY_ADSENSE);
-      if (storedAdSense) {
-        this.adSenseConfig = {
-          ...DEFAULT_ADSENSE_CONFIG,
-          ...JSON.parse(storedAdSense)
-        };
-      } else {
-        this.adSenseConfig = { ...DEFAULT_ADSENSE_CONFIG };
-        localStorage.setItem(STORAGE_KEY_ADSENSE, JSON.stringify(this.adSenseConfig));
-      }
-    } catch {
-      this.adSenseConfig = { ...DEFAULT_ADSENSE_CONFIG };
-    }
-
     // Load users (checks gulfaro_users first, fallback to golfaro_all_users_v1, or seeds DEMO_USERS)
     try {
       const storedUsers = localStorage.getItem(STORAGE_KEY_GULFARO_USERS) || localStorage.getItem(STORAGE_KEY_ALL_USERS);
@@ -1413,29 +1394,6 @@ class StorageService {
       return true;
     }
     return false;
-  }
-
-  // --- AdSense Monetization Methods ---
-
-  public getAdSenseConfig(): AdSenseConfig {
-    return { ...this.adSenseConfig };
-  }
-
-  public updateAdSenseConfig(updates: Partial<AdSenseConfig>): AdSenseConfig {
-    this.adSenseConfig = {
-      ...this.adSenseConfig,
-      ...updates,
-      slots: {
-        ...this.adSenseConfig.slots,
-        ...(updates.slots || {})
-      }
-    };
-    try {
-      localStorage.setItem(STORAGE_KEY_ADSENSE, JSON.stringify(this.adSenseConfig));
-    } catch (e) {
-      console.error('Failed to save AdSense config', e);
-    }
-    return { ...this.adSenseConfig };
   }
 
   // --- Verified Employer Trust Badge Methods ---

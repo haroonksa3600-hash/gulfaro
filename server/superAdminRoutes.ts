@@ -1602,13 +1602,13 @@ export function createSuperAdminRouter(): express.Router {
   });
 
   // =========================================================================
-  // 8. SECTION 8: WEBSITE CONTENT & SETTINGS (CMS + AdSense)
+  // 8. SECTION 8: WEBSITE CONTENT & SETTINGS (CMS)
   // =========================================================================
 
   router.get('/cms', requirePermission('cms'), async (_req: AuthenticatedAdminRequest, res: Response) => {
     try {
       const settings = await getSiteSettings();
-      res.json({ cms: settings.cms, adsense: settings.adsense });
+      res.json({ cms: settings.cms });
     } catch {
       res.status(500).json({ error: 'Failed to load CMS configuration.' });
     }
@@ -1616,7 +1616,7 @@ export function createSuperAdminRouter(): express.Router {
 
   router.put('/cms', requirePermission('cms'), async (req: AuthenticatedAdminRequest, res: Response) => {
     try {
-      const { cms, adsense } = req.body || {};
+      const { cms } = req.body || {};
       const settings = await getSiteSettings();
       if (cms) {
         settings.cms = {
@@ -1628,16 +1628,6 @@ export function createSuperAdminRouter(): express.Router {
           }
         };
       }
-      if (adsense) {
-        settings.adsense = {
-          ...settings.adsense,
-          ...adsense,
-          slots: {
-            ...settings.adsense.slots,
-            ...(adsense.slots || {})
-          }
-        };
-      }
       await saveSiteSettings(settings);
 
       await appendAuditLogEntry({
@@ -1645,11 +1635,11 @@ export function createSuperAdminRouter(): express.Router {
         adminUsername: req.admin!.username,
         action: 'UPDATE_WEBSITE_CMS',
         targetType: 'cms',
-        details: 'Updated website content, banners, pages, or AdSense configuration',
+        details: 'Updated website content, banners, or pages',
         ip: getClientIp(req)
       });
 
-      res.json({ success: true, cms: settings.cms, adsense: settings.adsense });
+      res.json({ success: true, cms: settings.cms });
     } catch {
       res.status(500).json({ error: 'Failed to save CMS settings.' });
     }

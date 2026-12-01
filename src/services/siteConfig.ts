@@ -26,18 +26,6 @@ export interface PublicPlatformConfig {
     termsContent: string;
     privacyContent: string;
   };
-  adsense: {
-    enabled: boolean;
-    publisherId: string;
-    autoAdsEnabled: boolean;
-    testMode: boolean;
-    slots: {
-      headerLeaderboard: string;
-      inFeedClassified: string;
-      sidebarRectangle: string;
-      jobDetailBottom: string;
-    };
-  };
   registration: {
     allowJobSeekerRegistration: boolean;
     allowEmployerRegistration: boolean;

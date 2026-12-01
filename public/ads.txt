@@ -1,3 +1,2 @@
-# Google AdSense ads.txt for Gulfaro (GCC Job Classifieds Marketplace)
-# Replace ca-pub-0000000000000000 with your approved AdSense Publisher ID
-google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0
+# ads.txt for Gulfaro (https://www.gulfaro.net)
+# Advertising on Gulfaro is served exclusively via Adsterra.

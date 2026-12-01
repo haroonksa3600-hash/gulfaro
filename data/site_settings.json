@@ -79,18 +79,6 @@
     "termsContent": "Employers and agencies are strictly prohibited from demanding recruitment fees, visa charges, or interview processing payments from candidates. All listings must reflect genuine vacancies.",
     "privacyContent": "Gulfaro protects user personal data in compliance with Saudi PDPL, UAE Federal Decree-Law No. 45/2021, and GCC privacy standards."
   },
-  "adsense": {
-    "enabled": true,
-    "publisherId": "ca-pub-0000000000000000",
-    "autoAdsEnabled": false,
-    "testMode": true,
-    "slots": {
-      "headerLeaderboard": "1234567890",
-      "inFeedClassified": "2345678901",
-      "sidebarRectangle": "3456789012",
-      "jobDetailBottom": "4567890123"
-    }
-  },
   "emergency": {
     "maintenanceMode": false,
     "maintenanceMessage": "Gulfaro is currently undergoing scheduled platform maintenance to improve performance. We will be back online shortly.",

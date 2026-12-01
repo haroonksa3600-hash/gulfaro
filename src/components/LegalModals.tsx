@@ -36,20 +36,17 @@ export const LegalModal: React.FC<LegalModalProps> = ({ type, onClose }) => {
                 </p>
               </div>
 
-              {/* Mandatory Google AdSense Privacy Section */}
+              {/* Third-Party Advertising Policy (Adsterra) */}
               <div className="p-3.5 bg-teal-50 border border-teal-200 rounded-xl space-y-2">
                 <h3 className="font-bold text-sm text-teal-950 flex items-center gap-1.5">
                   <Lock className="w-4 h-4 text-teal-700" />
-                  <span>2. Google AdSense & Third-Party Advertising Policy</span>
+                  <span>2. Adsterra &amp; Third-Party Advertising Policy</span>
                 </h3>
                 <p className="text-teal-900 leading-relaxed">
-                  • <strong>Third-party cookies:</strong> Third-party vendors, including Google, use cookies to serve ads based on a user's prior visits to Gulfaro or other websites on the internet.
+                  • <strong>Third-party cookies:</strong> Third-party advertising partners, including Adsterra, may use cookies to serve display advertisements and prevent repetitive impressions.
                 </p>
                 <p className="text-teal-900 leading-relaxed">
-                  • <strong>Personalized advertising:</strong> Google's use of advertising cookies enables it and its partners to serve ads to users based on their visit to our site and/or other sites on the Internet.
-                </p>
-                <p className="text-teal-900 leading-relaxed">
-                  • <strong>Opting out:</strong> Users may opt out of personalized advertising by visiting <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer" className="font-bold underline">Google Ads Settings</a> or through <a href="https://www.aboutads.info" target="_blank" rel="noopener noreferrer" className="font-bold underline">www.aboutads.info</a>.
+                  • <strong>Managing cookies:</strong> Visitors may manage or disable third-party advertising cookies in their browser settings or through <a href="https://www.aboutads.info" target="_blank" rel="noopener noreferrer" className="font-bold underline">www.aboutads.info</a>.
                 </p>
               </div>
 
@@ -141,7 +138,7 @@ export const CookieConsentBanner: React.FC = () => {
             <Cookie className="w-4 h-4" />
           </div>
           <p className="text-slate-300 leading-relaxed">
-            We use cookies and third-party advertising partners (including Google AdSense) to deliver relevant job classifieds, personalize content, and analyze site traffic per GCC regulations.
+            We use cookies and third-party advertising partners (including Adsterra) to deliver relevant display ads, preserve preferences, and analyze site traffic per GCC regulations.
           </p>
         </div>
 

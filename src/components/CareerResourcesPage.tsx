@@ -1,6 +1,5 @@
 import React from 'react';
 import { CAREER_ARTICLES, findArticleBySlug } from '../data/careerArticles';
-import { AdBanner } from './AdBanner';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Clock, FileText } from 'lucide-react';
 import gccMeetingImg from '../assets/images/gcc_recruitment_meeting_1793920057434.jpg';
 
@@ -126,8 +125,6 @@ export const CareerResourcesPage: React.FC<CareerResourcesPageProps> = ({
             )}
           </article>
 
-          <AdBanner type="leaderboard" />
-
           {/* More Guides */}
           <section className="space-y-4">
             <h2 className="text-lg font-bold text-slate-900">More Career Advice & Interview Guides</h2>
@@ -223,8 +220,6 @@ export const CareerResourcesPage: React.FC<CareerResourcesPageProps> = ({
             ))}
           </div>
         </section>
-
-        <AdBanner type="leaderboard" />
 
         {/* Dedicated CV & Interview Prep Checklist */}
         <section className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 grid grid-cols-1 md:grid-cols-2 gap-8">

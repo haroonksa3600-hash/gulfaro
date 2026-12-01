@@ -238,7 +238,6 @@ async function startServer() {
       ]);
       res.json({
         cms: settings.cms,
-        adsense: settings.adsense,
         registration: {
           allowJobSeekerRegistration: settings.registration.allowJobSeekerRegistration,
           allowEmployerRegistration: settings.registration.allowEmployerRegistration,
@@ -2583,7 +2582,7 @@ ${xmlItems}
       } else if (pathname === '/privacy-policy') {
         template = applyServerSeoTags(template, {
           title: 'Privacy Policy & Data Protection | Gulfaro',
-          description: 'Read the Gulfaro Privacy Policy detailing data collection, GCC compliance, cookies, and Google AdSense advertising disclosures.',
+          description: 'Read the Gulfaro Privacy Policy detailing data collection, GCC compliance, cookies, and third-party advertising disclosures.',
           canonicalPath: '/privacy-policy',
           jsonLd: buildServerSeoGraph(
             origin,
@@ -2634,7 +2633,7 @@ ${xmlItems}
       } else if (pathname === '/cookie-policy') {
         template = applyServerSeoTags(template, {
           title: 'Cookie Policy | Essential & Advertising Cookies | Gulfaro',
-          description: 'Learn how Gulfaro uses essential storage, preferences, and Google AdSense advertising cookies, plus how to manage your browser settings.',
+          description: 'Learn how Gulfaro uses essential storage, preferences, and third-party advertising cookies, plus how to manage your browser settings.',
           canonicalPath: '/cookie-policy',
           jsonLd: buildServerSeoGraph(
             origin,

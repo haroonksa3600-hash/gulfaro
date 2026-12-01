@@ -8,16 +8,14 @@ interface WebsiteCmsViewProps {
 
 export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onToast }) => {
   const [cms, setCms] = useState<any>(null);
-  const [adsense, setAdsense] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await saFetch<{ cms: any; adsense: any }>('/cms');
+      const res = await saFetch<{ cms: any }>('/cms');
       setCms(res.cms);
-      setAdsense(res.adsense);
     } catch (err: any) {
       onToast(err.message || 'Failed to load CMS settings.', 'error');
     } finally {
@@ -33,13 +31,12 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onToast }) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const res = await saFetch<{ cms: any; adsense: any }>('/cms', {
+      const res = await saFetch<{ cms: any }>('/cms', {
         method: 'PUT',
-        body: JSON.stringify({ cms, adsense })
+        body: JSON.stringify({ cms })
       });
       setCms(res.cms);
-      setAdsense(res.adsense);
-      onToast('Website content, banners, and AdSense settings published live.', 'success');
+      onToast('Website content and banners published live.', 'success');
     } catch (err: any) {
       onToast(err.message || 'Save failed.', 'error');
     } finally {
@@ -47,7 +44,7 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onToast }) => {
     }
   };
 
-  if (loading || !cms || !adsense) {
+  if (loading || !cms) {
     return <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-xs text-slate-400">Loading Website CMS...</div>;
   }
 
@@ -55,9 +52,9 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onToast }) => {
     <form onSubmit={handleSave} className="space-y-6 text-xs">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Website Content, Branding & AdSense CMS</h2>
+          <h2 className="text-lg font-bold text-slate-900">Website Content & Branding CMS</h2>
           <p className="text-xs text-slate-500">
-            Update public homepage headlines, brand identity, announcement banners, legal pages, FAQs, and AdSense slots in real time.
+            Update public homepage headlines, brand identity, announcement banners, legal pages, and FAQs in real time.
           </p>
         </div>
         <button
@@ -347,78 +344,6 @@ export const WebsiteCmsView: React.FC<WebsiteCmsViewProps> = ({ onToast }) => {
                 </button>
               </div>
             ))}
-          </div>
-        </div>
-      </div>
-
-      {/* AdSense Config */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-          <h3 className="text-sm font-bold text-slate-900">Google AdSense Placement Controls</h3>
-          <div className="flex items-center gap-4">
-            <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={adsense.enabled}
-                onChange={e => setAdsense({ ...adsense, enabled: e.target.checked })}
-              />
-              Enable Ad Units
-            </label>
-            <label className="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={adsense.testMode}
-                onChange={e => setAdsense({ ...adsense, testMode: e.target.checked })}
-              />
-              Test / Preview Mode
-            </label>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Publisher ID</label>
-            <input
-              type="text"
-              value={adsense.publisherId}
-              onChange={e => setAdsense({ ...adsense, publisherId: e.target.value })}
-              className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Header Leaderboard Slot</label>
-            <input
-              type="text"
-              value={adsense.slots?.headerLeaderboard || ''}
-              onChange={e => setAdsense({ ...adsense, slots: { ...adsense.slots, headerLeaderboard: e.target.value } })}
-              className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">In-Feed Slot</label>
-            <input
-              type="text"
-              value={adsense.slots?.inFeedClassified || ''}
-              onChange={e => setAdsense({ ...adsense, slots: { ...adsense.slots, inFeedClassified: e.target.value } })}
-              className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Sidebar Rectangle Slot</label>
-            <input
-              type="text"
-              value={adsense.slots?.sidebarRectangle || ''}
-              onChange={e => setAdsense({ ...adsense, slots: { ...adsense.slots, sidebarRectangle: e.target.value } })}
-              className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Job Detail Slot</label>
-            <input
-              type="text"
-              value={adsense.slots?.jobDetailBottom || ''}
-              onChange={e => setAdsense({ ...adsense, slots: { ...adsense.slots, jobDetailBottom: e.target.value } })}
-              className="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-[11px]"
-            />
           </div>
         </div>
       </div>

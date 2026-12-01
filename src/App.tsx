@@ -216,9 +216,6 @@ export default function App() {
     fetchPublicPlatformConfig().then(cfg => {
       if (cfg) {
         setPublicConfig(cfg);
-        if (cfg.adsense) {
-          storageService.updateAdSenseConfig(cfg.adsense);
-        }
       }
     });
 
@@ -572,7 +569,7 @@ export default function App() {
       },
       '/privacy-policy': {
         title: 'Privacy Policy & Data Protection | Gulfaro',
-        description: 'Read Gulfaro’s Privacy Policy covering account data protection, cookies, regional compliance, and third-party Google AdSense advertising disclosures.',
+        description: 'Read Gulfaro’s Privacy Policy covering account data protection, cookies, regional compliance, and third-party advertising disclosures.',
         breadcrumbName: 'Privacy Policy'
       },
       '/terms': {
@@ -1265,8 +1262,8 @@ export default function App() {
         />
 
         {/* Separated Leaderboard Advertisement */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6">
-          <AdBanner type="leaderboard" />
+        <div className="max-w-7xl mx-auto px-0 sm:px-6">
+          <AdBanner />
         </div>
 
         {/* Latest Job Opportunities & Interactive Filter Explorer */}
@@ -1484,8 +1481,6 @@ export default function App() {
                   className="w-full accent-teal-600"
                 />
               </div>
-
-              <AdBanner type="rectangle" />
             </aside>
 
             {/* Job Feed */}
@@ -1509,16 +1504,14 @@ export default function App() {
                 <>
                   {viewMode === 'cards' ? (
                     <div className="grid grid-cols-1 gap-4">
-                      {paginatedJobs.map((job, idx) => (
-                        <React.Fragment key={job.id}>
-                          <JobCard
-                            job={job}
-                            isSaved={savedJobIds.includes(job.id)}
-                            onToggleSave={handleToggleSaveJob}
-                            onSelectJob={handleSelectJob}
-                          />
-                          {idx === 3 && <AdBanner type="in-feed" />}
-                        </React.Fragment>
+                      {paginatedJobs.map(job => (
+                        <JobCard
+                          key={job.id}
+                          job={job}
+                          isSaved={savedJobIds.includes(job.id)}
+                          onToggleSave={handleToggleSaveJob}
+                          onSelectJob={handleSelectJob}
+                        />
                       ))}
                     </div>
                   ) : (

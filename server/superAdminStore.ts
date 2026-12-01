@@ -255,18 +255,6 @@ export interface SiteSettings {
     termsContent: string;
     privacyContent: string;
   };
-  adsense: {
-    enabled: boolean;
-    publisherId: string;
-    autoAdsEnabled: boolean;
-    testMode: boolean;
-    slots: {
-      headerLeaderboard: string;
-      inFeedClassified: string;
-      sidebarRectangle: string;
-      jobDetailBottom: string;
-    };
-  };
   emergency: {
     maintenanceMode: boolean;
     maintenanceMessage: string;
@@ -439,18 +427,6 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     ],
     termsContent: 'Employers and agencies are strictly prohibited from demanding recruitment fees, visa charges, or interview processing payments from candidates. All listings must reflect genuine vacancies.',
     privacyContent: 'Gulfaro protects user personal data in compliance with Saudi PDPL, UAE Federal Decree-Law No. 45/2021, and GCC privacy standards.'
-  },
-  adsense: {
-    enabled: true,
-    publisherId: 'ca-pub-0000000000000000',
-    autoAdsEnabled: false,
-    testMode: true,
-    slots: {
-      headerLeaderboard: '1234567890',
-      inFeedClassified: '2345678901',
-      sidebarRectangle: '3456789012',
-      jobDetailBottom: '4567890123'
-    }
   },
   emergency: {
     maintenanceMode: false,
@@ -791,11 +767,6 @@ export function readSiteSettings(): SiteSettings {
         ...DEFAULT_SITE_SETTINGS.cms.announcementBanner,
         ...(saved.cms?.announcementBanner || {})
       }
-    },
-    adsense: {
-      ...DEFAULT_SITE_SETTINGS.adsense,
-      ...(saved.adsense || {}),
-      slots: { ...DEFAULT_SITE_SETTINGS.adsense.slots, ...(saved.adsense?.slots || {}) }
     },
     emergency: { ...DEFAULT_SITE_SETTINGS.emergency, ...(saved.emergency || {}) }
   };

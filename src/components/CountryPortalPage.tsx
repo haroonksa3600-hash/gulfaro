@@ -10,7 +10,6 @@ import { jobMatchesCategoryFilter } from '../data/categories';
 import { findArticleBySlug } from '../data/careerArticles';
 import { jobMatchesCityFilter } from './HeroSection';
 import { JobCard } from './JobCard';
-import { AdBanner } from './AdBanner';
 import {
   ArrowLeft,
   ArrowRight,
@@ -258,16 +257,14 @@ export const CountryPortalPage: React.FC<CountryPortalPageProps> = ({
               </div>
             ) : (
               <div className="space-y-4">
-                {filteredCountryJobs.map((job, idx) => (
-                  <React.Fragment key={job.id}>
-                    <JobCard
-                      job={job}
-                      isSaved={savedJobIds.includes(job.id)}
-                      onToggleSave={onToggleSave}
-                      onSelectJob={onSelectJob}
-                    />
-                    {idx === 2 && <AdBanner type="in-feed" />}
-                  </React.Fragment>
+                {filteredCountryJobs.map(job => (
+                  <JobCard
+                    key={job.id}
+                    job={job}
+                    isSaved={savedJobIds.includes(job.id)}
+                    onToggleSave={onToggleSave}
+                    onSelectJob={onSelectJob}
+                  />
                 ))}
               </div>
             )}
@@ -343,8 +340,6 @@ export const CountryPortalPage: React.FC<CountryPortalPageProps> = ({
                 Contact employers directly using the email or phone number listed on each vacancy. Never pay visa or processing fees to any intermediary.
               </p>
             </div>
-
-            <AdBanner type="rectangle" />
           </aside>
         </div>
 
