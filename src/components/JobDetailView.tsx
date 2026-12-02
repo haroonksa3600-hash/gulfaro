@@ -6,6 +6,7 @@ import { isJobActiveAndUnexpired } from '../data/gccDirectory';
 import { storageService } from '../services/storage';
 import { buildTelHref, buildWhatsAppChatUrl } from '../utils/phoneContact';
 import { JobDetailAdBanner } from './AdBanner';
+import { AdsterraNativeBanner } from './AdsterraNativeBanner';
 import {
   PhoneCall,
   Mail,
@@ -424,6 +425,9 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                 </div>
               );
             })()}
+
+            {/* Native Banner Advertisement below Job Description */}
+            <AdsterraNativeBanner />
 
             {/* Benefits */}
             {job.benefits && job.benefits.length > 0 && (

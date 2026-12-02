@@ -41,6 +41,7 @@ import { ForgotPasswordPage } from './components/ForgotPasswordPage';
 import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { VerifyEmailPage } from './components/VerifyEmailPage';
 import { AdBanner } from './components/AdBanner';
+import { AdsterraNativeBanner } from './components/AdsterraNativeBanner';
 import { AdsterraPopunder } from './components/AdsterraPopunder';
 import { LegalModal, CookieConsentBanner } from './components/LegalModals';
 import { Footer } from './components/Footer';
@@ -1576,6 +1577,13 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        {/* Native Banner Advertisement between Homepage Job Listings & Career Resources */}
+        {filteredJobs.length > 0 && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-8">
+            <AdsterraNativeBanner />
+          </div>
+        )}
 
         {/* CV Writing & Interview Preparation Resources */}
         <HomepageEditorialSections onNavigatePath={navigateTo} />

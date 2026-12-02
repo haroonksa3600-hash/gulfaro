@@ -104,3 +104,28 @@ export const ADSTERRA_POPUNDER_CONFIG: AdsterraPopunderConfig = {
   dataCfasync: 'false'
 };
 
+export interface AdsterraNativeBannerConfig {
+  enabled: boolean;
+  scriptUrl: string;
+  containerId: string;
+  dataCfasync: 'false';
+  fetchPriority: 'high';
+}
+
+/**
+ * ============================================================================
+ * ADSTERRA NATIVE BANNER (Public Job Listings, Category/Country & Job Detail)
+ * ============================================================================
+ * Loaded globally once via a single <script> tag while reusing the exact
+ * `container-a19585ec845296c2778ea61a8bc929fa` DOM host across SPA routes.
+ * ============================================================================
+ */
+export const ADSTERRA_NATIVE_BANNER_CONFIG: AdsterraNativeBannerConfig = {
+  enabled: true,
+  scriptUrl: 'https://bauval.org/21/a19585ec845296c2778ea61a8bc929fa',
+  containerId: 'container-a19585ec845296c2778ea61a8bc929fa',
+  dataCfasync: 'false',
+  fetchPriority: 'high'
+};
+
+
