@@ -2659,6 +2659,10 @@ ${xmlItems}
           jsonLd: null,
           origin
         });
+        template = template.replace(
+          /\s*<script[^>]*src=["']https:\/\/bauval\.org\/14\/6a972e07cfd60be282b1d9aa36ccad0c["'][^>]*>\s*<\/script>/gi,
+          ''
+        );
       } else if (pathname === '/') {
         template = applyServerSeoTags(template, {
           title: 'Gulfaro – GCC Job Portal | Jobs in Saudi Arabia, UAE, Qatar, Kuwait, Bahrain & Oman',
