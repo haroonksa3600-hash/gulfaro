@@ -10,27 +10,17 @@ import { buildWhatsAppChatUrl } from '../../utils/phoneContact';
 import { saFetch } from './api';
 import {
   Briefcase,
-  Building2,
-  Calendar,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
   Eye,
-  FileText,
-  Globe,
-  Image as ImageIcon,
-  Link2,
   Mail,
   MessageCircle,
   RotateCcw,
   Save,
   Send,
-  Sparkles,
-  Trash2,
-  Upload,
-  X,
-  Zap
+  X
 } from 'lucide-react';
 
 interface SuperAdminPostJobViewProps {
@@ -40,17 +30,12 @@ interface SuperAdminPostJobViewProps {
   onToast: (msg: string, type?: 'success' | 'error') => void;
 }
 
+type AdminFormApplicationMethod = '' | 'gulfaro' | 'email' | 'whatsapp';
+
 interface AdminJobFormState {
-  company: string;
-  companyLogo: string;
-  companyWebsite: string;
   title: string;
   description: string;
-  requirementsText: string;
-  responsibilitiesText: string;
   category: string;
-  employmentType: string;
-  workMode: string;
   experienceLevel: string;
   vacanciesCount: string;
   salaryMin: string;
@@ -58,26 +43,15 @@ interface AdminJobFormState {
   currency: string;
   country: string;
   city: string;
-  expiresAtDate: string;
-  applicationMethod: ApplicationMethod | '';
-  applicationUrl: string;
+  applicationMethod: AdminFormApplicationMethod;
   contactEmail: string;
   contactWhatsapp: string;
-  isFeatured: boolean;
-  isUrgent: boolean;
 }
 
 const INITIAL_FORM_STATE: AdminJobFormState = {
-  company: '',
-  companyLogo: '',
-  companyWebsite: '',
   title: '',
   description: '',
-  requirementsText: '',
-  responsibilitiesText: '',
   category: '',
-  employmentType: '',
-  workMode: '',
   experienceLevel: '',
   vacanciesCount: '',
   salaryMin: '',
@@ -85,36 +59,25 @@ const INITIAL_FORM_STATE: AdminJobFormState = {
   currency: '',
   country: '',
   city: '',
-  expiresAtDate: '',
   applicationMethod: '',
-  applicationUrl: '',
   contactEmail: '',
-  contactWhatsapp: '',
-  isFeatured: false,
-  isUrgent: false
+  contactWhatsapp: ''
 };
 
 const CURRENCY_OPTIONS = ['SAR', 'AED', 'QAR', 'KWD', 'BHD', 'OMR'];
 
-function toDateInputValue(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toISOString().slice(0, 10);
+function normalizeFormAppMethod(method?: ApplicationMethod | ''): AdminFormApplicationMethod {
+  if (method === 'gulfaro' || method === 'email' || method === 'whatsapp') {
+    return method;
+  }
+  return '';
 }
 
 function buildFormFromJob(job: JobAd): AdminJobFormState {
   return {
-    company: job.company || '',
-    companyLogo: job.companyLogo || '',
-    companyWebsite: job.companyWebsite || '',
     title: job.title || '',
     description: job.description || '',
-    requirementsText: Array.isArray(job.requirements) ? job.requirements.join('\n') : '',
-    responsibilitiesText: Array.isArray(job.responsibilities) ? job.responsibilities.join('\n') : '',
     category: job.category || '',
-    employmentType: job.employmentType || '',
-    workMode: job.workMode || '',
     experienceLevel: job.experienceLevel || '',
     vacanciesCount: job.vacanciesCount ? String(job.vacanciesCount) : '',
     salaryMin: job.salaryMin ? String(job.salaryMin) : '',
@@ -122,21 +85,10 @@ function buildFormFromJob(job: JobAd): AdminJobFormState {
     currency: job.currency || '',
     country: job.country || '',
     city: job.city || '',
-    expiresAtDate: toDateInputValue(job.expiresAt),
-    applicationMethod: job.applicationMethod || '',
-    applicationUrl: job.applicationUrl || '',
+    applicationMethod: normalizeFormAppMethod(job.applicationMethod),
     contactEmail: job.contactEmail || '',
-    contactWhatsapp: job.contactWhatsapp || '',
-    isFeatured: Boolean(job.isFeatured),
-    isUrgent: Boolean(job.isUrgent)
+    contactWhatsapp: job.contactWhatsapp || ''
   };
-}
-
-function parseMultilineItems(raw: string): string[] {
-  return raw
-    .split(/\r?\n/)
-    .map(line => line.replace(/^[-•*]\s*/, '').trim())
-    .filter(Boolean);
 }
 
 export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
@@ -195,64 +147,10 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
     }
   };
 
-  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'].includes(file.type)) {
-      onToast('Please upload a PNG, JPG, WEBP, or GIF logo image.', 'error');
-      return;
-    }
-    if (file.size > 4 * 1024 * 1024) {
-      onToast('Logo image file must be under 4 MB.', 'error');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
-      const img = new window.Image();
-      img.onload = () => {
-        const maxDim = 360;
-        let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.max(1, Math.round(width * ratio));
-          height = Math.max(1, Math.round(height * ratio));
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          setForm(prev => ({ ...prev, companyLogo: dataUrl }));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        const outputMime = file.type === 'image/png' || file.type === 'image/webp' ? 'image/png' : 'image/jpeg';
-        const resized = canvas.toDataURL(outputMime, 0.88);
-        setForm(prev => ({ ...prev, companyLogo: resized }));
-      };
-      img.onerror = () => {
-        onToast('Could not read the selected image file.', 'error');
-      };
-      img.src = dataUrl;
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  };
-
   const buildPayload = (targetStatus: 'active' | 'draft') => ({
-    company: form.company.trim(),
-    companyLogo: form.companyLogo.trim(),
-    companyWebsite: form.companyWebsite.trim(),
     title: form.title.trim(),
     description: form.description.trim(),
-    requirements: parseMultilineItems(form.requirementsText),
-    responsibilities: parseMultilineItems(form.responsibilitiesText),
     category: form.category,
-    employmentType: form.employmentType,
-    workMode: form.workMode,
     experienceLevel: form.experienceLevel,
     vacanciesCount: form.vacanciesCount ? Number(form.vacanciesCount) : null,
     salaryMin: form.salaryMin ? Number(form.salaryMin) : null,
@@ -260,13 +158,9 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
     currency: form.currency,
     country: form.country,
     city: form.city.trim(),
-    expiresAt: form.expiresAtDate ? form.expiresAtDate : null,
     applicationMethod: form.applicationMethod || '',
-    applicationUrl: form.applicationUrl.trim(),
     contactEmail: form.contactEmail.trim(),
     contactWhatsapp: form.contactWhatsapp.trim(),
-    isFeatured: form.isFeatured,
-    isUrgent: form.isUrgent,
     status: targetStatus,
     saveAsDraft: targetStatus === 'draft'
   });
@@ -321,9 +215,15 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
     }
   };
 
-  // Build preview data without fabricating any missing fields
-  const previewRequirements = parseMultilineItems(form.requirementsText);
-  const previewResponsibilities = parseMultilineItems(form.responsibilitiesText);
+  const showEmailField =
+    form.applicationMethod === '' ||
+    form.applicationMethod === 'email' ||
+    Boolean(form.contactEmail.trim());
+  const showWhatsappField =
+    form.applicationMethod === '' ||
+    form.applicationMethod === 'whatsapp' ||
+    Boolean(form.contactWhatsapp.trim());
+
   const previewCountry = form.country ? GCC_COUNTRIES[form.country as GccCountry] : undefined;
   const previewCategory = form.category ? getJobCategoryName(form.category) : '';
   const previewSalary = (() => {
@@ -335,7 +235,9 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
     if (max > 0) return `Up to ${cur}${max.toLocaleString()}`;
     return '';
   })();
-  const previewWhatsappHref = form.contactWhatsapp.trim() ? buildWhatsAppChatUrl(form.contactWhatsapp.trim()) : null;
+  const previewWhatsappHref = form.contactWhatsapp.trim()
+    ? buildWhatsAppChatUrl(form.contactWhatsapp.trim())
+    : null;
 
   return (
     <div className="space-y-6">
@@ -344,7 +246,7 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-slate-900">
-              {editingJob ? `Edit Job Posting (${editingJob.id})` : 'Post a Job Independently'}
+              {editingJob ? `Edit Job Posting (${editingJob.id})` : 'Post a Job'}
             </h2>
             {editingJob?.status === 'draft' && (
               <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold uppercase tracking-wider">
@@ -353,7 +255,7 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
             )}
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Create or publish a vacancy for any company without an employer account. Every field is 100% optional — leave blank anything not needed.
+            All fields are optional — leave any field blank or save as a draft at any time.
           </p>
         </div>
 
@@ -454,107 +356,16 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
         </div>
       )}
 
-      {/* Main Form */}
+      {/* Main Form (Single Section: Job Information with 12 Approved Fields) */}
       <form
+        noValidate
         onSubmit={e => {
           e.preventDefault();
           handleSubmit('active');
         }}
         className="space-y-6"
       >
-        {/* Section 1: Company Information */}
-        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-teal-700" />
-              <h3 className="text-sm font-bold text-slate-900">Company Information</h3>
-            </div>
-            <span className="text-[11px] font-medium text-slate-400">All fields optional</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Company Name</label>
-              <input
-                type="text"
-                value={form.company}
-                onChange={e => setForm({ ...form, company: e.target.value })}
-                placeholder="e.g. Saudi Aramco, Emirates Group, Almarai..."
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Company Website</label>
-              <div className="relative">
-                <Globe className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  value={form.companyWebsite}
-                  onChange={e => setForm({ ...form, companyWebsite: e.target.value })}
-                  placeholder="https://company.com"
-                  className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Company Logo URL or Upload */}
-          <div className="pt-1 text-xs space-y-2">
-            <label className="block font-semibold text-slate-700">Company Logo (URL or Upload)</label>
-            <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-              <div className="flex-1 w-full relative">
-                <ImageIcon className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  value={form.companyLogo}
-                  onChange={e => setForm({ ...form, companyLogo: e.target.value })}
-                  placeholder="Paste image URL (https://...) or upload logo file"
-                  className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-                />
-              </div>
-
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 rounded-lg font-semibold cursor-pointer shrink-0">
-                <Upload className="w-3.5 h-3.5 text-teal-700" />
-                <span>Upload Logo</span>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp,image/gif"
-                  onChange={handleLogoFileChange}
-                  className="hidden"
-                />
-              </label>
-
-              {form.companyLogo && (
-                <button
-                  type="button"
-                  onClick={() => setForm({ ...form, companyLogo: '' })}
-                  className="inline-flex items-center gap-1 px-2.5 py-2 text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg font-semibold shrink-0"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Clear</span>
-                </button>
-              )}
-            </div>
-
-            {form.companyLogo && (
-              <div className="flex items-center gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-lg w-fit">
-                <img
-                  src={form.companyLogo}
-                  alt={form.company || 'Company logo preview'}
-                  className="w-11 h-11 rounded-lg object-contain bg-white border border-slate-200 p-1"
-                  onError={e => {
-                    (e.currentTarget as HTMLImageElement).style.display = 'none';
-                  }}
-                />
-                <span className="text-[11px] text-slate-600 font-medium">Logo preview attached</span>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Section 2: Job Information */}
-        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Briefcase className="w-4 h-4 text-teal-700" />
@@ -564,9 +375,13 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            {/* 1. Job Title */}
             <div className="md:col-span-2">
-              <label className="block font-semibold text-slate-700 mb-1">Job Title</label>
+              <label htmlFor="sa-job-title" className="block font-semibold text-slate-700 mb-1">
+                Job Title
+              </label>
               <input
+                id="sa-job-title"
                 type="text"
                 value={form.title}
                 onChange={e => setForm({ ...form, title: e.target.value })}
@@ -575,48 +390,28 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
               />
             </div>
 
+            {/* 2. Job Description */}
             <div className="md:col-span-2">
-              <label className="block font-semibold text-slate-700 mb-1">Job Description</label>
+              <label htmlFor="sa-job-description" className="block font-semibold text-slate-700 mb-1">
+                Job Description
+              </label>
               <textarea
+                id="sa-job-description"
                 rows={5}
                 value={form.description}
                 onChange={e => setForm({ ...form, description: e.target.value })}
-                placeholder="Describe the role, project scope, work environment, or any available details..."
+                placeholder="Describe the vacancy details, role overview, or any information you have..."
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
               />
             </div>
 
+            {/* 3. Industry / Job Category */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Responsibilities <span className="text-slate-400 font-normal">(one per line)</span>
+              <label htmlFor="sa-job-category" className="block font-semibold text-slate-700 mb-1">
+                Industry / Job Category
               </label>
-              <textarea
-                rows={4}
-                value={form.responsibilitiesText}
-                onChange={e => setForm({ ...form, responsibilitiesText: e.target.value })}
-                placeholder="Lead site inspection teams&#10;Coordinate with consultants&#10;Prepare weekly progress reports"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Job Requirements <span className="text-slate-400 font-normal">(one per line)</span>
-              </label>
-              <textarea
-                rows={4}
-                value={form.requirementsText}
-                onChange={e => setForm({ ...form, requirementsText: e.target.value })}
-                placeholder="Bachelor's degree in relevant field&#10;Valid GCC driving license&#10;Strong communication skills"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Industry / Job Category</label>
               <select
+                id="sa-job-category"
                 value={form.category}
                 onChange={e => setForm({ ...form, category: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
@@ -630,40 +425,13 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
               </select>
             </div>
 
+            {/* 4. Experience Required */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Employment Type</label>
+              <label htmlFor="sa-job-experience" className="block font-semibold text-slate-700 mb-1">
+                Experience Required
+              </label>
               <select
-                value={form.employmentType}
-                onChange={e => setForm({ ...form, employmentType: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-              >
-                <option value="">Not Selected</option>
-                <option value="full-time">Full-time</option>
-                <option value="part-time">Part-time</option>
-                <option value="contract">Contract</option>
-                <option value="temporary">Temporary</option>
-                <option value="remote">Remote</option>
-                <option value="walk-in">Walk-in Interview</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Work Mode</label>
-              <select
-                value={form.workMode}
-                onChange={e => setForm({ ...form, workMode: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-              >
-                <option value="">Not Selected</option>
-                <option value="on-site">On-site</option>
-                <option value="hybrid">Hybrid</option>
-                <option value="remote">Remote</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Experience Required</label>
-              <select
+                id="sa-job-experience"
                 value={form.experienceLevel}
                 onChange={e => setForm({ ...form, experienceLevel: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
@@ -676,12 +444,14 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
                 <option value="10-plus-years">10+ Years</option>
               </select>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            {/* 5. Number of Vacancies */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Number of Vacancies</label>
+              <label htmlFor="sa-job-vacancies" className="block font-semibold text-slate-700 mb-1">
+                Number of Vacancies
+              </label>
               <input
+                id="sa-job-vacancies"
                 type="number"
                 min={1}
                 value={form.vacanciesCount}
@@ -691,33 +461,13 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
               />
             </div>
 
+            {/* 7. Salary Currency */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Minimum Salary</label>
-              <input
-                type="number"
-                min={0}
-                value={form.salaryMin}
-                onChange={e => setForm({ ...form, salaryMin: e.target.value })}
-                placeholder="Optional"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Maximum Salary</label>
-              <input
-                type="number"
-                min={0}
-                value={form.salaryMax}
-                onChange={e => setForm({ ...form, salaryMax: e.target.value })}
-                placeholder="Optional"
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Salary Currency</label>
+              <label htmlFor="sa-job-currency" className="block font-semibold text-slate-700 mb-1">
+                Salary Currency
+              </label>
               <select
+                id="sa-job-currency"
                 value={form.currency}
                 onChange={e => setForm({ ...form, currency: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
@@ -730,16 +480,55 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
                 ))}
               </select>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+            {/* 6. Salary Range (Minimum Salary and Maximum Salary combined) */}
+            <div className="md:col-span-2">
+              <span className="block font-semibold text-slate-700 mb-1">Salary Range</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="sa-job-salary-min" className="sr-only">
+                    Minimum Salary
+                  </label>
+                  <input
+                    id="sa-job-salary-min"
+                    type="number"
+                    min={0}
+                    value={form.salaryMin}
+                    onChange={e => setForm({ ...form, salaryMin: e.target.value })}
+                    placeholder="Minimum Salary"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="sa-job-salary-max" className="sr-only">
+                    Maximum Salary
+                  </label>
+                  <input
+                    id="sa-job-salary-max"
+                    type="number"
+                    min={0}
+                    value={form.salaryMax}
+                    onChange={e => setForm({ ...form, salaryMax: e.target.value })}
+                    placeholder="Maximum Salary"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 8. Country */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Country</label>
+              <label htmlFor="sa-job-country" className="block font-semibold text-slate-700 mb-1">
+                Country
+              </label>
               <select
+                id="sa-job-country"
                 value={form.country}
                 onChange={e => {
                   const nextCountry = e.target.value;
-                  const matchedCurrency = nextCountry ? GCC_COUNTRIES[nextCountry as GccCountry]?.currencyCode : '';
+                  const matchedCurrency = nextCountry
+                    ? GCC_COUNTRIES[nextCountry as GccCountry]?.currencyCode
+                    : '';
                   setForm(prev => ({
                     ...prev,
                     country: nextCountry,
@@ -757,9 +546,13 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
               </select>
             </div>
 
+            {/* 9. City */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">City</label>
+              <label htmlFor="sa-job-city" className="block font-semibold text-slate-700 mb-1">
+                City
+              </label>
               <input
+                id="sa-job-city"
                 type="text"
                 value={form.city}
                 onChange={e => setForm({ ...form, city: e.target.value })}
@@ -768,124 +561,74 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Application Deadline / Expiry Date</label>
-              <div className="flex items-center gap-1.5">
-                <div className="relative flex-1">
-                  <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
-                  <input
-                    type="date"
-                    value={form.expiresAtDate}
-                    onChange={e => setForm({ ...form, expiresAtDate: e.target.value })}
-                    className="w-full pl-8 pr-2 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-                  />
-                </div>
-                {form.expiresAtDate && (
-                  <button
-                    type="button"
-                    onClick={() => setForm({ ...form, expiresAtDate: '' })}
-                    className="px-2 py-2 border border-slate-200 hover:bg-slate-100 rounded-lg text-slate-500"
-                    title="Clear deadline"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-slate-100 text-xs">
-            <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.isFeatured}
-                onChange={e => setForm({ ...form, isFeatured: e.target.checked })}
-                className="rounded border-slate-300 text-teal-600 focus:ring-teal-600"
-              />
-              <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-              <span>Featured Job</span>
-            </label>
-
-            <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.isUrgent}
-                onChange={e => setForm({ ...form, isUrgent: e.target.checked })}
-                className="rounded border-slate-300 text-rose-600 focus:ring-rose-600"
-              />
-              <Zap className="w-3.5 h-3.5 text-rose-600" />
-              <span>Urgent Hiring</span>
-            </label>
-          </div>
-        </section>
-
-        {/* Section 3: Application Information */}
-        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-teal-700" />
-              <h3 className="text-sm font-bold text-slate-900">Application Information</h3>
-            </div>
-            <span className="text-[11px] font-medium text-slate-400">All fields optional</span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Application Method</label>
+            {/* 10. Application Method */}
+            <div className="md:col-span-2">
+              <label htmlFor="sa-job-app-method" className="block font-semibold text-slate-700 mb-1">
+                Application Method
+              </label>
               <select
+                id="sa-job-app-method"
                 value={form.applicationMethod}
-                onChange={e => setForm({ ...form, applicationMethod: e.target.value as ApplicationMethod | '' })}
+                onChange={e =>
+                  setForm({
+                    ...form,
+                    applicationMethod: e.target.value as AdminFormApplicationMethod
+                  })
+                }
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
               >
-                <option value="">Not Selected / Automatic from Contact Fields</option>
+                <option value="">Not Selected</option>
                 <option value="gulfaro">Apply through Gulfaro</option>
-                <option value="external_url">External Application URL</option>
-                <option value="email">Company Email</option>
+                <option value="email">Email</option>
                 <option value="whatsapp">WhatsApp</option>
               </select>
+              {form.applicationMethod === 'gulfaro' && (
+                <p className="text-[11px] text-teal-700 mt-1.5 font-medium">
+                  Candidates will be able to submit their application directly through Gulfaro.
+                </p>
+              )}
             </div>
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Application URL</label>
-              <div className="relative">
-                <Link2 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  value={form.applicationUrl}
-                  onChange={e => setForm({ ...form, applicationUrl: e.target.value })}
-                  placeholder="https://careers.company.com/apply"
-                  className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-                />
+            {/* 11. Application Email */}
+            {showEmailField && (
+              <div>
+                <label htmlFor="sa-job-email" className="block font-semibold text-slate-700 mb-1">
+                  Application Email
+                </label>
+                <div className="relative">
+                  <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="sa-job-email"
+                    type="text"
+                    inputMode="email"
+                    value={form.contactEmail}
+                    onChange={e => setForm({ ...form, contactEmail: e.target.value })}
+                    placeholder="careers@company.com"
+                    className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Application Email</label>
-              <div className="relative">
-                <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="email"
-                  value={form.contactEmail}
-                  onChange={e => setForm({ ...form, contactEmail: e.target.value })}
-                  placeholder="careers@company.com"
-                  className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-                />
+            {/* 12. WhatsApp Number */}
+            {showWhatsappField && (
+              <div>
+                <label htmlFor="sa-job-whatsapp" className="block font-semibold text-slate-700 mb-1">
+                  WhatsApp Number
+                </label>
+                <div className="relative">
+                  <MessageCircle className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    id="sa-job-whatsapp"
+                    type="text"
+                    value={form.contactWhatsapp}
+                    onChange={e => setForm({ ...form, contactWhatsapp: e.target.value })}
+                    placeholder="+966 50 123 4567"
+                    className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
+                  />
+                </div>
               </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">WhatsApp Number</label>
-              <div className="relative">
-                <MessageCircle className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  value={form.contactWhatsapp}
-                  onChange={e => setForm({ ...form, contactWhatsapp: e.target.value })}
-                  placeholder="+966 50 123 4567"
-                  className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-lg bg-slate-50 focus:bg-white focus:outline-none focus:border-teal-600"
-                />
-              </div>
-            </div>
+            )}
           </div>
         </section>
 
@@ -940,7 +683,7 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
         </div>
       </form>
 
-      {/* Faithful Public Preview Modal */}
+      {/* Public Listing Preview Modal */}
       {showPreview && (
         <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-slate-50 rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-slate-200 shadow-2xl">
@@ -963,7 +706,7 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
             <div className="p-5 sm:p-6 space-y-5">
               {/* Overview Card Preview */}
               <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-4">
-                {(previewCountry || form.city || form.isFeatured || form.isUrgent) && (
+                {(previewCountry || form.city) && (
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
                     {previewCountry && (
                       <span className="text-base leading-none">{previewCountry.flag}</span>
@@ -973,70 +716,33 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
                         {[form.city.trim(), previewCountry?.name].filter(Boolean).join(', ')}
                       </span>
                     )}
-                    {form.isFeatured && <span className="text-teal-700 font-bold">· Featured</span>}
-                    {form.isUrgent && <span className="text-rose-700 font-bold">· Urgent Hiring</span>}
                   </div>
                 )}
 
-                <div className="flex items-start gap-4">
-                  {form.companyLogo && (
-                    <img
-                      src={form.companyLogo}
-                      alt={form.company || 'Company logo'}
-                      className="w-14 h-14 rounded-xl object-contain bg-white border border-slate-200 p-1.5 shrink-0"
-                    />
+                <div>
+                  <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+                    {form.title || 'Untitled Vacancy'}
+                  </h1>
+                  {previewCategory && (
+                    <div className="text-xs text-slate-600 mt-1.5">{previewCategory}</div>
                   )}
-                  <div className="min-w-0 flex-1">
-                    <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-                      {form.title || form.company || 'Untitled Vacancy'}
-                    </h1>
-                    {(form.company || form.companyWebsite || previewCategory) && (
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 mt-1.5">
-                        {form.company && form.title && (
-                          <span className="font-bold text-slate-900 text-sm">{form.company}</span>
-                        )}
-                        {form.companyWebsite && (
-                          <span className="inline-flex items-center gap-1 text-teal-700 font-medium">
-                            <Globe className="w-3 h-3" />
-                            {form.companyWebsite}
-                          </span>
-                        )}
-                        {previewCategory && <span>· {previewCategory}</span>}
-                      </div>
-                    )}
-                  </div>
                 </div>
 
-                {(previewSalary ||
-                  form.employmentType ||
-                  form.workMode ||
-                  form.experienceLevel ||
-                  form.vacanciesCount ||
-                  form.expiresAtDate) && (
+                {(previewSalary || form.experienceLevel || form.vacanciesCount) && (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
                     {previewSalary && (
                       <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Salary</span>
-                        <span className="font-bold text-teal-700">{previewSalary}</span>
-                      </div>
-                    )}
-                    {form.employmentType && (
-                      <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Employment Type</span>
-                        <span className="font-semibold text-slate-900 capitalize">
-                          {form.employmentType.replace(/-/g, ' ')}
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">
+                          Salary Range
                         </span>
-                      </div>
-                    )}
-                    {form.workMode && (
-                      <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Work Location</span>
-                        <span className="font-semibold text-slate-900 capitalize">{form.workMode}</span>
+                        <span className="font-bold text-teal-700">{previewSalary}</span>
                       </div>
                     )}
                     {form.experienceLevel && (
                       <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Experience</span>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">
+                          Experience Required
+                        </span>
                         <span className="font-semibold text-slate-900 capitalize">
                           {form.experienceLevel.replace(/-/g, ' ')}
                         </span>
@@ -1044,14 +750,10 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
                     )}
                     {form.vacanciesCount && (
                       <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Vacancies</span>
+                        <span className="block text-[10px] uppercase font-bold text-slate-400">
+                          Vacancies
+                        </span>
                         <span className="font-semibold text-slate-900">{form.vacanciesCount}</span>
-                      </div>
-                    )}
-                    {form.expiresAtDate && (
-                      <div>
-                        <span className="block text-[10px] uppercase font-bold text-slate-400">Deadline</span>
-                        <span className="font-semibold text-slate-900">{form.expiresAtDate}</span>
                       </div>
                     )}
                   </div>
@@ -1059,47 +761,19 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
               </div>
 
               {/* Position Details Preview */}
-              {(form.description || previewResponsibilities.length > 0 || previewRequirements.length > 0) && (
+              {form.description && (
                 <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-4">
                   <h2 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-100">
                     Position Details
                   </h2>
-                  {form.description && (
-                    <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                      {form.description}
-                    </div>
-                  )}
-                  {previewResponsibilities.length > 0 && (
-                    <div className="pt-2 border-t border-slate-100 space-y-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Responsibilities</h3>
-                      <ul className="space-y-1.5 text-sm text-slate-700">
-                        {previewResponsibilities.map((item, idx) => (
-                          <li key={idx} className="flex items-start gap-2">
-                            <span className="w-1.5 h-1.5 rounded-full bg-teal-600 mt-2 shrink-0" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {previewRequirements.length > 0 && (
-                    <div className="pt-2 border-t border-slate-100 space-y-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Requirements</h3>
-                      <ul className="space-y-1.5 text-sm text-slate-700">
-                        {previewRequirements.map((item, idx) => (
-                          <li key={idx} className="flex items-start gap-2">
-                            <span className="w-1.5 h-1.5 rounded-full bg-teal-600 mt-2 shrink-0" />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  <div className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                    {form.description}
+                  </div>
                 </div>
               )}
 
               {/* Application Options Preview */}
-              {(form.applicationMethod || form.applicationUrl || form.contactEmail || form.contactWhatsapp) && (
+              {(form.applicationMethod || form.contactEmail || form.contactWhatsapp) && (
                 <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-teal-700">
                     Application Actions
@@ -1108,11 +782,6 @@ export const SuperAdminPostJobView: React.FC<SuperAdminPostJobViewProps> = ({
                     {form.applicationMethod === 'gulfaro' && (
                       <span className="px-4 py-2.5 rounded-xl bg-teal-600 text-white">
                         Apply Through Gulfaro
-                      </span>
-                    )}
-                    {form.applicationUrl && (
-                      <span className="px-4 py-2.5 rounded-xl bg-slate-900 text-white">
-                        Apply via External URL
                       </span>
                     )}
                     {form.contactEmail && (

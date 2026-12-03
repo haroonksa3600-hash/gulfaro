@@ -1270,8 +1270,21 @@ export function createSuperAdminRouter(): express.Router {
         requirements: sanitizeStringList(adData.requirements),
         skills: sanitizeStringList(adData.skills),
         benefits: sanitizeStringList(adData.benefits),
-        howToApply: 'email',
-        contactMethod: (contactWhatsapp || contactPhone) && !contactEmail ? 'phone' : 'email',
+        howToApply: applicationMethod || 'email',
+        contactMethod:
+          applicationMethod === 'whatsapp'
+            ? contactEmail
+              ? 'both'
+              : 'phone'
+            : applicationMethod === 'email'
+            ? contactWhatsapp || contactPhone
+              ? 'both'
+              : 'email'
+            : contactEmail && (contactWhatsapp || contactPhone)
+            ? 'both'
+            : contactWhatsapp || contactPhone
+            ? 'phone'
+            : 'email',
         applicationMethod: applicationMethod || undefined,
         applicationUrl: appUrlCheck.value || undefined,
         iqamaRequirement: sanitizeOptionalText(adData.iqamaRequirement, 40),
@@ -1411,6 +1424,27 @@ export function createSuperAdminRouter(): express.Router {
       if (updates.contactWhatsapp !== undefined) nextJob.contactWhatsapp = sanitizeOptionalText(updates.contactWhatsapp, 60);
       if (updates.contactPhone !== undefined) nextJob.contactPhone = sanitizeOptionalText(updates.contactPhone, 60);
       if (updates.contactPerson !== undefined) nextJob.contactPerson = sanitizeOptionalText(updates.contactPerson, 160);
+      if (
+        updates.contactMethod === undefined &&
+        (updates.applicationMethod !== undefined ||
+          updates.contactEmail !== undefined ||
+          updates.contactWhatsapp !== undefined ||
+          updates.contactPhone !== undefined)
+      ) {
+        const hasEmail = Boolean(nextJob.contactEmail);
+        const hasPhoneOrWa = Boolean(nextJob.contactWhatsapp || nextJob.contactPhone);
+        if (nextJob.applicationMethod === 'whatsapp') {
+          nextJob.contactMethod = hasEmail ? 'both' : 'phone';
+        } else if (nextJob.applicationMethod === 'email') {
+          nextJob.contactMethod = hasPhoneOrWa ? 'both' : 'email';
+        } else if (hasEmail && hasPhoneOrWa) {
+          nextJob.contactMethod = 'both';
+        } else if (hasPhoneOrWa) {
+          nextJob.contactMethod = 'phone';
+        } else {
+          nextJob.contactMethod = 'email';
+        }
+      }
       if (updates.isFeatured !== undefined) {
         nextJob.isFeatured = Boolean(updates.isFeatured);
         if (!updates.packageType && nextJob.packageType !== 'sponsored') {

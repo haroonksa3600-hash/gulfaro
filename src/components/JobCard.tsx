@@ -301,7 +301,7 @@ export const JobCard: React.FC<JobCardProps> = ({
             </a>
           )}
 
-          {!showEmailContact && whatsappUrl && job.applicationMethod === 'whatsapp' && (
+          {whatsappUrl && (job.applicationMethod === 'whatsapp' || !showEmailContact) && (
             <a
               href={whatsappUrl}
               target="_blank"
