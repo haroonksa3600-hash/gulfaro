@@ -360,37 +360,51 @@ function mapUserRow(row: any): RepoUserRecord {
 }
 
 function mapJobRow(row: any): any {
+  const isAdminPosted = Boolean(row.is_admin_posted);
+  const rawCategory = String(row.category || '').trim();
+  const resolvedCategory =
+    isAdminPosted && !rawCategory
+      ? ''
+      : resolveJobCategoryId(row.category, { title: row.title, subcategory: row.subcategory });
+
   const job: any = {
     id: row.id,
     slug: row.slug,
-    userId: row.user_id,
-    title: row.title,
-    company: row.company,
-    companyType: row.company_type,
-    country: row.country,
+    userId: row.user_id || null,
+    title: row.title ?? '',
+    company: row.company ?? '',
+    companyLogo: row.company_logo || undefined,
+    companyWebsite: row.company_website || undefined,
+    companyType: row.company_type || 'direct-employer',
+    country: row.country ?? '',
     city: row.city || '',
     district: row.district || undefined,
-    category: resolveJobCategoryId(row.category, { title: row.title, subcategory: row.subcategory }),
+    category: resolvedCategory,
     subcategory: row.subcategory || undefined,
-    employmentType: row.employment_type,
-    vacanciesCount: Number(row.vacancies_count || 1),
-    workMode: row.work_mode,
+    employmentType: row.employment_type ?? '',
+    vacanciesCount:
+      row.vacancies_count !== null && row.vacancies_count !== undefined && Number(row.vacancies_count) > 0
+        ? Number(row.vacancies_count)
+        : undefined,
+    workMode: row.work_mode ?? '',
     salaryMin: row.salary_min !== null && row.salary_min !== undefined ? Number(row.salary_min) : undefined,
     salaryMax: row.salary_max !== null && row.salary_max !== undefined ? Number(row.salary_max) : undefined,
     salaryDisplay: row.salary_display || undefined,
     salaryNegotiable: Boolean(row.salary_negotiable),
-    currency: row.currency,
-    salaryPeriod: row.salary_period,
-    description: row.description,
+    currency: row.currency ?? '',
+    salaryPeriod: row.salary_period || 'monthly',
+    description: row.description ?? '',
     responsibilities: Array.isArray(row.responsibilities) ? row.responsibilities : [],
     skills: Array.isArray(row.skills) ? row.skills : [],
     requirements: Array.isArray(row.requirements) ? row.requirements : [],
     benefits: Array.isArray(row.benefits) ? row.benefits : [],
     howToApply: 'email',
     contactMethod: row.contact_phone && !row.contact_email ? 'phone' : 'email',
-    iqamaRequirement: row.iqama_requirement,
+    applicationMethod: row.application_method || undefined,
+    applicationUrl: row.application_url || undefined,
+    iqamaRequirement: row.iqama_requirement ?? '',
     drivingLicenseRequired: Boolean(row.driving_license_required),
-    genderPreference: row.gender_preference,
+    genderPreference: row.gender_preference || 'any',
     educationLevel: row.education_level ?? '',
     experienceLevel: row.experience_level ?? '',
     contactPerson: row.contact_person ?? '',
@@ -400,13 +414,16 @@ function mapJobRow(row: any): any {
     isFeatured: Boolean(row.is_featured),
     isUrgent: Boolean(row.is_urgent),
     isEmployerVerified: Boolean(row.is_employer_verified),
+    isAdminPosted,
+    postedByAdminId: row.posted_by_admin_id || undefined,
+    postedByAdminUsername: row.posted_by_admin_username || undefined,
     status: row.status,
-    packageType: row.package_type,
+    packageType: row.package_type || 'standard',
     rejectionReason: row.rejection_reason || undefined,
     viewsCount: Number(row.views_count || 0),
     inquiriesCount: Number(row.inquiries_count || 0),
     postedAt: toIsoString(row.posted_at),
-    expiresAt: toIsoString(row.expires_at)
+    expiresAt: row.expires_at ? toIsoString(row.expires_at) : ''
   };
   if (row.walk_in_interview) {
     job.walkInInterview = row.walk_in_interview;
@@ -563,43 +580,140 @@ export async function upsertUserPg(client: PoolClient, u: RepoUserRecord): Promi
   }
 }
 
+let jobsSchemaExtensionPromise: Promise<void> | null = null;
+
+async function ensureJobsSchemaExtensions(): Promise<void> {
+  if (!isPostgresEnabled()) return;
+  if (!jobsSchemaExtensionPromise) {
+    jobsSchemaExtensionPromise = (async () => {
+      try {
+        await dbQuery(`
+          ALTER TABLE public.jobs
+            ADD COLUMN IF NOT EXISTS company_logo TEXT,
+            ADD COLUMN IF NOT EXISTS company_website TEXT,
+            ADD COLUMN IF NOT EXISTS application_method TEXT,
+            ADD COLUMN IF NOT EXISTS application_url TEXT,
+            ADD COLUMN IF NOT EXISTS is_admin_posted BOOLEAN NOT NULL DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS posted_by_admin_id TEXT,
+            ADD COLUMN IF NOT EXISTS posted_by_admin_username TEXT
+        `);
+        await dbQuery(`
+          ALTER TABLE public.jobs
+            ALTER COLUMN expires_at DROP NOT NULL,
+            ALTER COLUMN expires_at DROP DEFAULT,
+            ALTER COLUMN vacancies_count DROP NOT NULL,
+            ALTER COLUMN vacancies_count DROP DEFAULT
+        `);
+        await dbQuery(`
+          DO $$
+          DECLARE cname text;
+          BEGIN
+            FOR cname IN
+              SELECT con.conname
+              FROM pg_constraint con
+              JOIN pg_class rel ON rel.oid = con.conrelid
+              JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+              WHERE nsp.nspname = 'public'
+                AND rel.relname = 'jobs'
+                AND con.contype = 'c'
+                AND (pg_get_constraintdef(con.oid) ILIKE '%status%' OR pg_get_constraintdef(con.oid) ILIKE '%work_mode%')
+            LOOP
+              EXECUTE format('ALTER TABLE public.jobs DROP CONSTRAINT IF EXISTS %I', cname);
+            END LOOP;
+          END $$;
+        `);
+        await dbQuery(`
+          ALTER TABLE public.jobs
+            ADD CONSTRAINT jobs_status_check
+            CHECK (status IN ('active', 'pending', 'draft', 'expired', 'rejected', 'hidden', 'closed'))
+        `).catch(() => {});
+        await dbQuery(`
+          ALTER TABLE public.jobs
+            ADD CONSTRAINT jobs_work_mode_check
+            CHECK (work_mode IN ('on-site', 'hybrid', 'remote', ''))
+        `).catch(() => {});
+      } catch {
+        // Non-fatal if DB permissions defer DDL to explicit migration 005
+      }
+    })();
+  }
+  await jobsSchemaExtensionPromise;
+}
+
 export async function upsertJobPg(client: PoolClient, j: any): Promise<void> {
+  await ensureJobsSchemaExtensions();
+  const isAdminPosted = Boolean(j.isAdminPosted);
   let resolvedUserId: string | null = null;
   const candidateUserId = j.userId ? String(j.userId).trim() : '';
-  if (candidateUserId) {
+  if (candidateUserId && !isAdminPosted) {
+    const userCheck = await client.query('SELECT id FROM public.users WHERE id = $1 LIMIT 1', [candidateUserId]);
+    if (userCheck.rows[0]?.id) {
+      resolvedUserId = userCheck.rows[0].id;
+    }
+  } else if (candidateUserId && isAdminPosted) {
     const userCheck = await client.query('SELECT id FROM public.users WHERE id = $1 LIMIT 1', [candidateUserId]);
     if (userCheck.rows[0]?.id) {
       resolvedUserId = userCheck.rows[0].id;
     }
   }
 
+  const rawCategory = String(j.category || '').trim();
+  const resolvedCategory =
+    isAdminPosted && !rawCategory
+      ? ''
+      : resolveJobCategoryId(j.category, { title: j.title, subcategory: j.subcategory });
+
+  const vacanciesVal =
+    j.vacanciesCount !== undefined && j.vacanciesCount !== null && j.vacanciesCount !== '' && Number(j.vacanciesCount) > 0
+      ? Math.floor(Number(j.vacanciesCount))
+      : isAdminPosted
+        ? null
+        : 1;
+
+  const workModeVal = ['on-site', 'hybrid', 'remote'].includes(j.workMode)
+    ? j.workMode
+    : isAdminPosted
+      ? ''
+      : 'on-site';
+
+  const expiresVal = isAdminPosted
+    ? toIsoOrNull(j.expiresAt)
+    : toIsoOrNull(j.expiresAt) || new Date(Date.now() + 30 * 86400000).toISOString();
+
   await client.query(
     `INSERT INTO public.jobs (
-      id, slug, user_id, title, company, company_type, country, city, district,
+      id, slug, user_id, title, company, company_logo, company_website, company_type, country, city, district,
       category, subcategory, employment_type, vacancies_count, work_mode,
       salary_min, salary_max, salary_display, salary_negotiable, currency, salary_period,
       description, responsibilities, skills, requirements, benefits, walk_in_interview,
-      how_to_apply, iqama_requirement, driving_license_required, gender_preference,
+      how_to_apply, application_method, application_url, iqama_requirement, driving_license_required, gender_preference,
       education_level, experience_level, contact_person, contact_phone,
       contact_whatsapp, contact_email, is_featured, is_urgent, is_employer_verified,
+      is_admin_posted, posted_by_admin_id, posted_by_admin_username,
       status, package_type, rejection_reason, views_count, inquiries_count,
       posted_at, expires_at, updated_at
     ) VALUES (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,
-      $10,$11,$12,$13,$14,
-      $15,$16,$17,$18,$19,$20,
-      $21,$22::jsonb,$23::jsonb,$24::jsonb,$25::jsonb,$26::jsonb,
-      'email',$27,$28,$29,
-      $30,$31,$32,$33,
-      $34,$35,$36,$37,$38,
-      $39,$40,$41,$42,$43,
-      $44,$45,NOW()
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
+      $12,$13,$14,$15,$16,
+      $17,$18,$19,$20,$21,$22,
+      $23,$24::jsonb,$25::jsonb,$26::jsonb,$27::jsonb,$28::jsonb,
+      'email',$29,$30,$31,$32,$33,
+      $34,$35,$36,$37,
+      $38,$39,$40,$41,$42,
+      $43,$44,$45,
+      $46,$47,$48,$49,$50,
+      $51,$52,NOW()
     )
     ON CONFLICT (id) DO UPDATE SET
       slug = EXCLUDED.slug,
-      user_id = COALESCE(EXCLUDED.user_id, public.jobs.user_id),
+      user_id = CASE
+        WHEN EXCLUDED.is_admin_posted AND EXCLUDED.user_id IS NULL THEN NULL
+        ELSE COALESCE(EXCLUDED.user_id, public.jobs.user_id)
+      END,
       title = EXCLUDED.title,
       company = EXCLUDED.company,
+      company_logo = EXCLUDED.company_logo,
+      company_website = EXCLUDED.company_website,
       company_type = EXCLUDED.company_type,
       country = EXCLUDED.country,
       city = EXCLUDED.city,
@@ -622,6 +736,8 @@ export async function upsertJobPg(client: PoolClient, j: any): Promise<void> {
       benefits = EXCLUDED.benefits,
       walk_in_interview = EXCLUDED.walk_in_interview,
       how_to_apply = 'email',
+      application_method = EXCLUDED.application_method,
+      application_url = EXCLUDED.application_url,
       iqama_requirement = EXCLUDED.iqama_requirement,
       driving_license_required = EXCLUDED.driving_license_required,
       gender_preference = EXCLUDED.gender_preference,
@@ -634,6 +750,9 @@ export async function upsertJobPg(client: PoolClient, j: any): Promise<void> {
       is_featured = EXCLUDED.is_featured,
       is_urgent = EXCLUDED.is_urgent,
       is_employer_verified = EXCLUDED.is_employer_verified,
+      is_admin_posted = EXCLUDED.is_admin_posted,
+      posted_by_admin_id = EXCLUDED.posted_by_admin_id,
+      posted_by_admin_username = EXCLUDED.posted_by_admin_username,
       status = EXCLUDED.status,
       package_type = EXCLUDED.package_type,
       rejection_reason = EXCLUDED.rejection_reason,
@@ -643,24 +762,26 @@ export async function upsertJobPg(client: PoolClient, j: any): Promise<void> {
       updated_at = NOW()`,
     [
       j.id,
-      j.slug || j.id.toLowerCase(),
+      j.slug || String(j.id).toLowerCase(),
       resolvedUserId,
-      j.title,
+      j.title ?? '',
       j.company ?? '',
+      j.companyLogo || null,
+      j.companyWebsite || null,
       j.companyType || 'direct-employer',
-      j.country || 'saudi-arabia',
+      j.country !== undefined ? (j.country ?? '') : (isAdminPosted ? '' : 'saudi-arabia'),
       (j.city ?? '').toString().trim(),
       j.district || null,
-      resolveJobCategoryId(j.category, { title: j.title, subcategory: j.subcategory }),
+      resolvedCategory,
       j.subcategory || null,
-      j.employmentType || 'full-time',
-      Math.max(1, Number(j.vacanciesCount) || 1),
-      ['on-site', 'hybrid', 'remote'].includes(j.workMode) ? j.workMode : 'on-site',
+      j.employmentType !== undefined ? (j.employmentType ?? '') : (isAdminPosted ? '' : 'full-time'),
+      vacanciesVal,
+      workModeVal,
       j.salaryMin ?? null,
       j.salaryMax ?? null,
       j.salaryDisplay || null,
       Boolean(j.salaryNegotiable),
-      j.currency || 'SAR',
+      j.currency !== undefined ? (j.currency ?? '') : (isAdminPosted ? '' : 'SAR'),
       ['monthly', 'yearly', 'daily'].includes(j.salaryPeriod) ? j.salaryPeriod : 'monthly',
       j.description || '',
       JSON.stringify(Array.isArray(j.responsibilities) ? j.responsibilities : []),
@@ -668,7 +789,9 @@ export async function upsertJobPg(client: PoolClient, j: any): Promise<void> {
       JSON.stringify(Array.isArray(j.requirements) ? j.requirements : []),
       JSON.stringify(Array.isArray(j.benefits) ? j.benefits : []),
       j.walkInInterview ? JSON.stringify(j.walkInInterview) : null,
-      j.iqamaRequirement || 'any',
+      j.applicationMethod || null,
+      j.applicationUrl || null,
+      j.iqamaRequirement ?? (isAdminPosted ? '' : 'any'),
       Boolean(j.drivingLicenseRequired),
       ['any', 'male', 'female'].includes(j.genderPreference) ? j.genderPreference : 'any',
       j.educationLevel ?? '',
@@ -680,13 +803,16 @@ export async function upsertJobPg(client: PoolClient, j: any): Promise<void> {
       Boolean(j.isFeatured),
       Boolean(j.isUrgent),
       Boolean(j.isEmployerVerified),
-      ['active', 'pending', 'expired', 'rejected', 'hidden', 'closed'].includes(j.status) ? j.status : 'active',
+      isAdminPosted,
+      j.postedByAdminId || null,
+      j.postedByAdminUsername || null,
+      ['active', 'pending', 'draft', 'expired', 'rejected', 'hidden', 'closed'].includes(j.status) ? j.status : 'active',
       ['standard', 'featured', 'sponsored'].includes(j.packageType) ? j.packageType : 'standard',
       j.rejectionReason || null,
       Number(j.viewsCount || 0),
       Number(j.inquiriesCount || 0),
       toIsoOrNull(j.postedAt) || new Date().toISOString(),
-      toIsoOrNull(j.expiresAt) || new Date(Date.now() + 30 * 86400000).toISOString()
+      expiresVal
     ]
   );
 }
@@ -815,9 +941,13 @@ export async function getJobs(): Promise<any[]> {
   if (!isPostgresEnabled()) {
     return readJobsJson().map(j => ({
       ...j,
-      category: resolveJobCategoryId(j?.category, { title: j?.title, subcategory: j?.subcategory })
+      category:
+        j?.isAdminPosted && !String(j?.category || '').trim()
+          ? ''
+          : resolveJobCategoryId(j?.category, { title: j?.title, subcategory: j?.subcategory })
     }));
   }
+  await ensureJobsSchemaExtensions();
   const res = await dbQuery('SELECT * FROM public.jobs ORDER BY posted_at DESC');
   return res.rows.map(mapJobRow);
 }

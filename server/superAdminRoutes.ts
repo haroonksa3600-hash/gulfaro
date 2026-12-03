@@ -1032,12 +1032,13 @@ export function createSuperAdminRouter(): express.Router {
         const ownerId = j.userId ? String(j.userId).trim() : '';
         const ownerUser = ownerId ? usersById.get(ownerId) : undefined;
         const ownerAdmin = ownerId ? adminsById.get(ownerId) : undefined;
+        const isAdminPosted = Boolean(j.isAdminPosted);
 
-        let ownershipStatus: 'valid' | 'missing_owner' | 'owner_not_found' | 'uncertain_company_mismatch' = 'valid';
+        let ownershipStatus: 'valid' | 'admin_posted' | 'missing_owner' | 'owner_not_found' | 'uncertain_company_mismatch' = 'valid';
         if (!ownerId) {
-          ownershipStatus = 'missing_owner';
+          ownershipStatus = isAdminPosted ? 'admin_posted' : 'missing_owner';
         } else if (!ownerUser && !ownerAdmin) {
-          ownershipStatus = 'owner_not_found';
+          ownershipStatus = isAdminPosted ? 'admin_posted' : 'owner_not_found';
         } else if (ownerUser && ownerUser.role === 'employer') {
           const jComp = norm(j.company);
           const uComp = norm(ownerUser.companyName || ownerUser.hiringOrgName);
@@ -1050,7 +1051,7 @@ export function createSuperAdminRouter(): express.Router {
           }
         }
 
-        if (ownershipStatus !== 'valid') {
+        if (ownershipStatus !== 'valid' && ownershipStatus !== 'admin_posted') {
           flaggedJobs.push({
             jobId: j.id,
             title: j.title,
@@ -1064,11 +1065,12 @@ export function createSuperAdminRouter(): express.Router {
 
         return {
           ...j,
+          isAdminPosted,
           reportsCount: jobReports.length,
           openReportsCount: jobReports.filter(r => r.status === 'open' || r.status === 'investigating').length,
           ownershipStatus,
           ownerEmail: ownerUser?.email || ownerAdmin?.email || null,
-          ownerName: ownerUser?.name || ownerAdmin?.fullName || null
+          ownerName: ownerUser?.name || ownerAdmin?.fullName || (isAdminPosted && j.postedByAdminUsername ? `@${j.postedByAdminUsername} (Super Admin)` : null)
         };
       });
 
@@ -1088,35 +1090,212 @@ export function createSuperAdminRouter(): express.Router {
     }
   });
 
+  const sanitizeOptionalText = (val: unknown, maxLen = 4000): string => {
+    if (val === undefined || val === null) return '';
+    return String(val).replace(/\u0000/g, '').trim().slice(0, maxLen);
+  };
+
+  const sanitizeStringList = (val: unknown): string[] => {
+    if (Array.isArray(val)) {
+      return val
+        .map(v => String(v ?? '').replace(/\u0000/g, '').trim())
+        .filter(Boolean)
+        .slice(0, 50);
+    }
+    if (typeof val === 'string') {
+      return val
+        .split(/\r?\n/)
+        .map(s => s.replace(/^[-•*]\s*/, '').replace(/\u0000/g, '').trim())
+        .filter(Boolean)
+        .slice(0, 50);
+    }
+    return [];
+  };
+
+  const sanitizeSafeHttpUrl = (val: unknown): { ok: boolean; value: string } => {
+    const raw = sanitizeOptionalText(val, 1000);
+    if (!raw) return { ok: true, value: '' };
+    const lowered = raw.toLowerCase();
+    if (/^(javascript|vbscript|data|file):/i.test(lowered)) {
+      return { ok: false, value: '' };
+    }
+    const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { ok: false, value: '' };
+      }
+      return { ok: true, value: parsed.toString() };
+    } catch {
+      return { ok: false, value: '' };
+    }
+  };
+
+  const sanitizeSafeCompanyLogo = (val: unknown): { ok: boolean; value: string } => {
+    const raw = sanitizeOptionalText(val, 900000);
+    if (!raw) return { ok: true, value: '' };
+    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(raw)) {
+      if (raw.length > 850000) return { ok: false, value: '' };
+      return { ok: true, value: raw };
+    }
+    return sanitizeSafeHttpUrl(raw);
+  };
+
+  const parseOptionalPositiveNumber = (val: unknown): number | undefined => {
+    if (val === undefined || val === null || val === '') return undefined;
+    const num = Number(val);
+    if (!Number.isFinite(num) || num <= 0) return undefined;
+    return num;
+  };
+
+  const parseOptionalExpiryIso = (val: unknown): string => {
+    if (val === undefined || val === null || val === '') return '';
+    const str = String(val).trim();
+    if (!str) return '';
+    // If YYYY-MM-DD, preserve end of selected day UTC so deadline stays valid on the chosen date
+    const isoCandidate = /^\d{4}-\d{2}-\d{2}$/.test(str) ? `${str}T23:59:59.000Z` : str;
+    const parsed = new Date(isoCandidate);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return parsed.toISOString();
+  };
+
+  const VALID_ADMIN_JOB_STATUSES = ['active', 'pending', 'draft', 'expired', 'rejected', 'hidden', 'closed'];
+  const VALID_APPLICATION_METHODS = ['gulfaro', 'external_url', 'email', 'whatsapp'];
+  const VALID_COUNTRIES = ['saudi-arabia', 'uae', 'qatar', 'kuwait', 'bahrain', 'oman'];
+  const VALID_EMPLOYMENT_TYPES = ['full-time', 'part-time', 'contract', 'temporary', 'remote', 'walk-in'];
+  const VALID_EXPERIENCE_LEVELS = ['fresher', '1-3-years', '3-5-years', '5-10-years', '10-plus-years'];
+  const VALID_WORK_MODES = ['on-site', 'hybrid', 'remote'];
+
   router.post('/jobs', requirePermission('jobs'), async (req: AuthenticatedAdminRequest, res: Response) => {
     try {
       const adData = req.body || {};
-      if (!adData.title || !adData.company || !adData.description) {
-        return res.status(400).json({ error: 'Job title, company name, and description are required.' });
+
+      const websiteCheck = sanitizeSafeHttpUrl(adData.companyWebsite);
+      if (!websiteCheck.ok) {
+        return res.status(400).json({ error: 'Company website must be a valid http:// or https:// URL.' });
       }
-      const randNum = Math.floor(1000 + Math.random() * 9000);
-      const id = adData.id || `GF-${randNum}`;
-      const cleanTitle = adData.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '').slice(0, 45);
-      const normalizedCity = String(adData.city || '').trim();
-      const cleanCity = normalizedCity.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') || 'gcc';
-      const now = new Date();
-      const expiry = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+      const appUrlCheck = sanitizeSafeHttpUrl(adData.applicationUrl);
+      if (!appUrlCheck.ok) {
+        return res.status(400).json({ error: 'Application URL must be a valid http:// or https:// URL.' });
+      }
+      const logoCheck = sanitizeSafeCompanyLogo(adData.companyLogo);
+      if (!logoCheck.ok) {
+        return res.status(400).json({ error: 'Company logo must be a valid image URL or PNG/JPEG/WEBP/GIF image under 600KB.' });
+      }
+
+      const existingJobs = await getJobs();
+      const existingIds = new Set(existingJobs.map(j => String(j.id || '').toUpperCase()));
+      const existingSlugs = new Set(existingJobs.map(j => String(j.slug || '').toLowerCase()));
+
+      let randNum = Math.floor(1000 + Math.random() * 9000);
+      let id = sanitizeOptionalText(adData.id, 40) || `GF-${randNum}`;
+      let attempts = 0;
+      while (!adData.id && existingIds.has(id.toUpperCase()) && attempts < 30) {
+        randNum = Math.floor(10000 + Math.random() * 90000);
+        id = `GF-${randNum}`;
+        attempts++;
+      }
+
+      const title = sanitizeOptionalText(adData.title, 200);
+      const company = sanitizeOptionalText(adData.company, 200);
+      const normalizedCity = sanitizeOptionalText(adData.city, 120);
+
+      const cleanTitleSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '').slice(0, 45);
+      const cleanCompanySlug = company.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '').slice(0, 35);
+      const cleanCitySlug = normalizedCity.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '').slice(0, 25);
+
+      const baseSlugParts = [cleanTitleSlug || cleanCompanySlug || 'vacancy', cleanCitySlug, String(randNum)].filter(Boolean);
+      let slug = baseSlugParts.join('-').replace(/-+/g, '-');
+      if (existingSlugs.has(slug.toLowerCase())) {
+        slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+      }
+
+      const nowIso = new Date().toISOString();
+      const requestedStatus = adData.saveAsDraft === true ? 'draft' : sanitizeOptionalText(adData.status, 24).toLowerCase();
+      const status = VALID_ADMIN_JOB_STATUSES.includes(requestedStatus) ? requestedStatus : 'active';
+
+      const rawCountry = sanitizeOptionalText(adData.country, 40).toLowerCase();
+      const country = VALID_COUNTRIES.includes(rawCountry) ? rawCountry : '';
+
+      const rawCategory = sanitizeOptionalText(adData.category, 80);
+      const category = rawCategory ? resolveJobCategoryId(rawCategory, { title, subcategory: adData.subcategory }) : '';
+
+      const rawEmpType = sanitizeOptionalText(adData.employmentType, 40).toLowerCase();
+      const employmentType = VALID_EMPLOYMENT_TYPES.includes(rawEmpType) ? rawEmpType : '';
+
+      const rawWorkMode = sanitizeOptionalText(adData.workMode, 24).toLowerCase();
+      const workMode = VALID_WORK_MODES.includes(rawWorkMode) ? rawWorkMode : '';
+
+      const rawExpLevel = sanitizeOptionalText(adData.experienceLevel, 40).toLowerCase();
+      const experienceLevel = VALID_EXPERIENCE_LEVELS.includes(rawExpLevel) ? rawExpLevel : sanitizeOptionalText(adData.experienceLevel, 60);
+
+      const rawAppMethod = sanitizeOptionalText(adData.applicationMethod, 32).toLowerCase();
+      const applicationMethod = VALID_APPLICATION_METHODS.includes(rawAppMethod) ? rawAppMethod : '';
+
+      const contactEmail = sanitizeOptionalText(adData.contactEmail, 200);
+      const contactWhatsapp = sanitizeOptionalText(adData.contactWhatsapp, 60);
+      const contactPhone = sanitizeOptionalText(adData.contactPhone, 60);
+      const salaryMin = parseOptionalPositiveNumber(adData.salaryMin);
+      const salaryMax = parseOptionalPositiveNumber(adData.salaryMax);
+      const vacanciesCount = parseOptionalPositiveNumber(adData.vacanciesCount);
+      const currency = sanitizeOptionalText(adData.currency, 10).toUpperCase();
+      const expiresAt = parseOptionalExpiryIso(adData.expiresAt);
+      const isFeatured = Boolean(adData.isFeatured);
+      const isUrgent = Boolean(adData.isUrgent);
 
       const newJob = {
-        ...adData,
         id,
+        slug,
+        title,
+        company,
+        companyLogo: logoCheck.value || undefined,
+        companyWebsite: websiteCheck.value || undefined,
+        companyType: adData.companyType === 'recruitment-agency' || adData.companyType === 'confidential' ? adData.companyType : 'direct-employer',
+        country,
         city: normalizedCity,
-        slug: `${cleanTitle}-${cleanCity}-${randNum}`,
-        postedAt: now.toISOString(),
-        expiresAt: adData.expiresAt || expiry.toISOString(),
+        district: sanitizeOptionalText(adData.district, 120) || undefined,
+        category,
+        subcategory: sanitizeOptionalText(adData.subcategory, 120) || undefined,
+        employmentType,
+        vacanciesCount: vacanciesCount ? Math.floor(vacanciesCount) : undefined,
+        workMode,
+        salaryMin,
+        salaryMax,
+        salaryDisplay: sanitizeOptionalText(adData.salaryDisplay, 120) || undefined,
+        salaryNegotiable: Boolean(adData.salaryNegotiable),
+        currency,
+        salaryPeriod: adData.salaryPeriod === 'yearly' || adData.salaryPeriod === 'daily' ? adData.salaryPeriod : 'monthly',
+        description: sanitizeOptionalText(adData.description, 20000),
+        responsibilities: sanitizeStringList(adData.responsibilities),
+        requirements: sanitizeStringList(adData.requirements),
+        skills: sanitizeStringList(adData.skills),
+        benefits: sanitizeStringList(adData.benefits),
+        howToApply: 'email',
+        contactMethod: (contactWhatsapp || contactPhone) && !contactEmail ? 'phone' : 'email',
+        applicationMethod: applicationMethod || undefined,
+        applicationUrl: appUrlCheck.value || undefined,
+        iqamaRequirement: sanitizeOptionalText(adData.iqamaRequirement, 40),
+        drivingLicenseRequired: Boolean(adData.drivingLicenseRequired),
+        genderPreference: adData.genderPreference === 'male' || adData.genderPreference === 'female' ? adData.genderPreference : 'any',
+        educationLevel: sanitizeOptionalText(adData.educationLevel, 160),
+        experienceLevel,
+        contactPerson: sanitizeOptionalText(adData.contactPerson, 160),
+        contactPhone,
+        contactWhatsapp,
+        contactEmail,
+        isFeatured,
+        isUrgent,
+        status,
+        packageType: adData.packageType === 'sponsored' ? 'sponsored' : (isFeatured ? 'featured' : 'standard'),
+        postedAt: nowIso,
+        expiresAt,
         viewsCount: 0,
         inquiriesCount: 0,
-        status: adData.status || 'active',
-        packageType: adData.packageType || (adData.isFeatured ? 'featured' : 'standard'),
-        isFeatured: Boolean(adData.isFeatured),
-        isUrgent: Boolean(adData.isUrgent),
-        userId: adData.userId || req.admin!.id,
-        isEmployerVerified: adData.isEmployerVerified ?? true
+        userId: null,
+        isEmployerVerified: false,
+        isAdminPosted: true,
+        postedByAdminId: req.admin!.id,
+        postedByAdminUsername: req.admin!.username
       };
 
       await upsertJob(newJob);
@@ -1124,10 +1303,10 @@ export function createSuperAdminRouter(): express.Router {
       await appendAuditLogEntry({
         adminId: req.admin!.id,
         adminUsername: req.admin!.username,
-        action: 'ADMIN_CREATE_JOB',
+        action: status === 'draft' ? 'ADMIN_SAVE_JOB_DRAFT' : 'ADMIN_CREATE_JOB',
         targetType: 'job',
         targetId: newJob.id,
-        details: `Created job "${newJob.title}" at ${newJob.company}`,
+        details: `${status === 'draft' ? 'Saved draft' : 'Published'} job "${newJob.title || newJob.company || newJob.id}"${newJob.company ? ` at ${newJob.company}` : ''}`,
         ip: getClientIp(req)
       });
 
@@ -1140,23 +1319,147 @@ export function createSuperAdminRouter(): express.Router {
   router.patch('/jobs/:id', requirePermission('jobs'), async (req: AuthenticatedAdminRequest, res: Response) => {
     try {
       const { id } = req.params;
-      const updates = req.body || {};
+      const updates = { ...(req.body || {}) };
       const jobs = await getJobs();
       const existing = jobs.find(j => j.id && j.id.toLowerCase() === id.toLowerCase());
       if (!existing) return res.status(404).json({ error: 'Job not found.' });
 
-      const nextJob = { ...existing };
+      const nextJob: any = { ...existing };
+
+      if (updates.companyWebsite !== undefined) {
+        const websiteCheck = sanitizeSafeHttpUrl(updates.companyWebsite);
+        if (!websiteCheck.ok) {
+          return res.status(400).json({ error: 'Company website must be a valid http:// or https:// URL.' });
+        }
+        nextJob.companyWebsite = websiteCheck.value || undefined;
+        delete updates.companyWebsite;
+      }
+
+      if (updates.applicationUrl !== undefined) {
+        const appUrlCheck = sanitizeSafeHttpUrl(updates.applicationUrl);
+        if (!appUrlCheck.ok) {
+          return res.status(400).json({ error: 'Application URL must be a valid http:// or https:// URL.' });
+        }
+        nextJob.applicationUrl = appUrlCheck.value || undefined;
+        delete updates.applicationUrl;
+      }
+
+      if (updates.companyLogo !== undefined) {
+        const logoCheck = sanitizeSafeCompanyLogo(updates.companyLogo);
+        if (!logoCheck.ok) {
+          return res.status(400).json({ error: 'Company logo must be a valid image URL or PNG/JPEG/WEBP/GIF image under 600KB.' });
+        }
+        nextJob.companyLogo = logoCheck.value || undefined;
+        delete updates.companyLogo;
+      }
+
       if (updates.extendDays) {
         const days = Number(updates.extendDays) || 30;
         const base = Math.max(Date.now(), new Date(nextJob.expiresAt || Date.now()).getTime());
         nextJob.expiresAt = new Date(base + days * 86400000).toISOString();
         if (nextJob.status === 'expired') nextJob.status = 'active';
         delete updates.extendDays;
+      } else if (updates.expiresAt !== undefined) {
+        nextJob.expiresAt = parseOptionalExpiryIso(updates.expiresAt);
+        delete updates.expiresAt;
       }
 
-      if (updates.city !== undefined) {
-        updates.city = String(updates.city || '').trim();
+      if (updates.title !== undefined) nextJob.title = sanitizeOptionalText(updates.title, 200);
+      if (updates.company !== undefined) nextJob.company = sanitizeOptionalText(updates.company, 200);
+      if (updates.description !== undefined) nextJob.description = sanitizeOptionalText(updates.description, 20000);
+      if (updates.city !== undefined) nextJob.city = sanitizeOptionalText(updates.city, 120);
+      if (updates.district !== undefined) nextJob.district = sanitizeOptionalText(updates.district, 120) || undefined;
+      if (updates.country !== undefined) {
+        const c = sanitizeOptionalText(updates.country, 40).toLowerCase();
+        nextJob.country = VALID_COUNTRIES.includes(c) ? c : '';
       }
+      if (updates.category !== undefined) {
+        const cat = sanitizeOptionalText(updates.category, 80);
+        nextJob.category = cat ? resolveJobCategoryId(cat, { title: nextJob.title, subcategory: nextJob.subcategory }) : '';
+      }
+      if (updates.employmentType !== undefined) {
+        const et = sanitizeOptionalText(updates.employmentType, 40).toLowerCase();
+        nextJob.employmentType = VALID_EMPLOYMENT_TYPES.includes(et) ? et : '';
+      }
+      if (updates.workMode !== undefined) {
+        const wm = sanitizeOptionalText(updates.workMode, 24).toLowerCase();
+        nextJob.workMode = VALID_WORK_MODES.includes(wm) ? wm : '';
+      }
+      if (updates.experienceLevel !== undefined) {
+        nextJob.experienceLevel = sanitizeOptionalText(updates.experienceLevel, 60);
+      }
+      if (updates.educationLevel !== undefined) {
+        nextJob.educationLevel = sanitizeOptionalText(updates.educationLevel, 160);
+      }
+      if (updates.vacanciesCount !== undefined) {
+        const v = parseOptionalPositiveNumber(updates.vacanciesCount);
+        nextJob.vacanciesCount = v ? Math.floor(v) : undefined;
+      }
+      if (updates.salaryMin !== undefined) nextJob.salaryMin = parseOptionalPositiveNumber(updates.salaryMin);
+      if (updates.salaryMax !== undefined) nextJob.salaryMax = parseOptionalPositiveNumber(updates.salaryMax);
+      if (updates.salaryDisplay !== undefined) nextJob.salaryDisplay = sanitizeOptionalText(updates.salaryDisplay, 120) || undefined;
+      if (updates.currency !== undefined) nextJob.currency = sanitizeOptionalText(updates.currency, 10).toUpperCase();
+      if (updates.responsibilities !== undefined) nextJob.responsibilities = sanitizeStringList(updates.responsibilities);
+      if (updates.requirements !== undefined) nextJob.requirements = sanitizeStringList(updates.requirements);
+      if (updates.skills !== undefined) nextJob.skills = sanitizeStringList(updates.skills);
+      if (updates.benefits !== undefined) nextJob.benefits = sanitizeStringList(updates.benefits);
+      if (updates.applicationMethod !== undefined) {
+        const am = sanitizeOptionalText(updates.applicationMethod, 32).toLowerCase();
+        nextJob.applicationMethod = VALID_APPLICATION_METHODS.includes(am) ? am : undefined;
+      }
+      if (updates.contactEmail !== undefined) nextJob.contactEmail = sanitizeOptionalText(updates.contactEmail, 200);
+      if (updates.contactWhatsapp !== undefined) nextJob.contactWhatsapp = sanitizeOptionalText(updates.contactWhatsapp, 60);
+      if (updates.contactPhone !== undefined) nextJob.contactPhone = sanitizeOptionalText(updates.contactPhone, 60);
+      if (updates.contactPerson !== undefined) nextJob.contactPerson = sanitizeOptionalText(updates.contactPerson, 160);
+      if (updates.isFeatured !== undefined) {
+        nextJob.isFeatured = Boolean(updates.isFeatured);
+        if (!updates.packageType && nextJob.packageType !== 'sponsored') {
+          nextJob.packageType = nextJob.isFeatured ? 'featured' : 'standard';
+        }
+      }
+      if (updates.isUrgent !== undefined) nextJob.isUrgent = Boolean(updates.isUrgent);
+      if (updates.status !== undefined) {
+        const st = sanitizeOptionalText(updates.status, 24).toLowerCase();
+        if (VALID_ADMIN_JOB_STATUSES.includes(st)) nextJob.status = st;
+      }
+      if (updates.saveAsDraft === true) {
+        nextJob.status = 'draft';
+      }
+
+      // Preserve ownership safely (never erase employer userId, never auto-claim for an employer)
+      delete updates.userId;
+      delete updates.postedByAdminId;
+      delete updates.postedByAdminUsername;
+      delete updates.isAdminPosted;
+      delete updates.saveAsDraft;
+      delete updates.title;
+      delete updates.company;
+      delete updates.description;
+      delete updates.city;
+      delete updates.district;
+      delete updates.country;
+      delete updates.category;
+      delete updates.employmentType;
+      delete updates.workMode;
+      delete updates.experienceLevel;
+      delete updates.educationLevel;
+      delete updates.vacanciesCount;
+      delete updates.salaryMin;
+      delete updates.salaryMax;
+      delete updates.salaryDisplay;
+      delete updates.currency;
+      delete updates.responsibilities;
+      delete updates.requirements;
+      delete updates.skills;
+      delete updates.benefits;
+      delete updates.applicationMethod;
+      delete updates.contactEmail;
+      delete updates.contactWhatsapp;
+      delete updates.contactPhone;
+      delete updates.contactPerson;
+      delete updates.isFeatured;
+      delete updates.isUrgent;
+      delete updates.status;
 
       const finalJob = { ...nextJob, ...updates };
       await upsertJob(finalJob);
@@ -1167,7 +1470,7 @@ export function createSuperAdminRouter(): express.Router {
         action: 'ADMIN_UPDATE_JOB',
         targetType: 'job',
         targetId: finalJob.id,
-        details: `Updated job "${finalJob.title}" (${Object.keys(updates).join(', ') || 'extended expiry'})`,
+        details: `Updated job "${finalJob.title || finalJob.company || finalJob.id}"`,
         ip: getClientIp(req)
       });
 
@@ -1197,7 +1500,7 @@ export function createSuperAdminRouter(): express.Router {
               trashId: `tr-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
               itemType: 'job',
               originalId: j.id,
-              label: `${j.title} — ${j.company}`,
+              label: `${j.title || j.company || j.id}${j.company && j.title ? ` — ${j.company}` : ''}`,
               deletedBy: req.admin!.username,
               deletedAt: new Date().toISOString(),
               payload: j
@@ -1215,6 +1518,7 @@ export function createSuperAdminRouter(): express.Router {
           affected++;
           let next = j;
           if (action === 'hide') next = { ...j, status: 'hidden' };
+          else if (action === 'draft') next = { ...j, status: 'draft' };
           else if (action === 'activate') next = { ...j, status: 'active' };
           else if (action === 'close') next = { ...j, status: 'closed' };
           else if (action === 'feature') next = { ...j, isFeatured: true, packageType: 'featured' };

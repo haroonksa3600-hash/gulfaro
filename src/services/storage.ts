@@ -212,7 +212,10 @@ class StorageService {
         this.jobs = Array.isArray(parsedJobs)
           ? parsedJobs.map(j => ({
               ...j,
-              category: resolveJobCategoryId(j?.category, { title: j?.title, subcategory: j?.subcategory })
+              category:
+                j?.isAdminPosted && !String(j?.category || '').trim()
+                  ? ''
+                  : resolveJobCategoryId(j?.category, { title: j?.title, subcategory: j?.subcategory })
             }))
           : [...INITIAL_JOB_ADS];
       } else {
@@ -234,7 +237,10 @@ class StorageService {
       const rawSsr = (window as any).__INITIAL_JOB__;
       const ssrJob: JobAd = {
         ...rawSsr,
-        category: resolveJobCategoryId(rawSsr?.category, { title: rawSsr?.title, subcategory: rawSsr?.subcategory })
+        category:
+          rawSsr?.isAdminPosted && !String(rawSsr?.category || '').trim()
+            ? ''
+            : resolveJobCategoryId(rawSsr?.category, { title: rawSsr?.title, subcategory: rawSsr?.subcategory })
       };
       const existingIdx = this.jobs.findIndex(j => j.id.toLowerCase() === ssrJob.id.toLowerCase());
       if (existingIdx >= 0) {
@@ -307,7 +313,7 @@ class StorageService {
     const now = new Date();
     let modified = false;
     this.jobs.forEach(job => {
-      if (job.status === 'active' && new Date(job.expiresAt) < now) {
+      if (job.status === 'active' && job.expiresAt && new Date(job.expiresAt) < now) {
         job.status = 'expired';
         modified = true;
       }
@@ -326,10 +332,13 @@ class StorageService {
         const serverJobs: JobAd[] = await res.json();
         if (Array.isArray(serverJobs)) {
           this.jobs = serverJobs
-            .filter(j => j && j.id)
+            .filter(j => j && j.id && j.status !== 'draft')
             .map(j => ({
               ...j,
-              category: resolveJobCategoryId(j.category, { title: j.title, subcategory: j.subcategory })
+              category:
+                j?.isAdminPosted && !String(j?.category || '').trim()
+                  ? ''
+                  : resolveJobCategoryId(j.category, { title: j.title, subcategory: j.subcategory })
             }));
           this.saveJobsToStorage();
         }
@@ -374,7 +383,10 @@ class StorageService {
       if (res.ok && isJson && data && data.id) {
         const job: JobAd = {
           ...data,
-          category: resolveJobCategoryId(data.category, { title: data.title, subcategory: data.subcategory })
+          category:
+            data?.isAdminPosted && !String(data?.category || '').trim()
+              ? ''
+              : resolveJobCategoryId(data.category, { title: data.title, subcategory: data.subcategory })
         };
         const idx = this.jobs.findIndex(j => j.id.toLowerCase() === job.id.toLowerCase());
         if (idx >= 0) {

@@ -225,7 +225,7 @@ export function buildJobPostingNode(job: JobAd): Record<string, any> | null {
   if (!job.title || !job.description) return null;
 
   const origin = getPublicOrigin();
-  const countryInfo = GCC_COUNTRIES[job.country];
+  const countryInfo = job.country ? GCC_COUNTRIES[job.country] : undefined;
   const categoryMeta = PUBLIC_JOB_CATEGORIES.find(c => c.slug === job.category || c.id === job.category);
   const jobUrl = `${origin}/job/${job.slug || job.id}`;
 
@@ -262,11 +262,12 @@ export function buildJobPostingNode(job: JobAd): Record<string, any> | null {
       value: job.id
     },
     datePosted: job.postedAt,
-    validThrough: job.expiresAt,
+    ...(job.expiresAt ? { validThrough: job.expiresAt } : {}),
     employmentType: employmentMap[job.employmentType] || 'FULL_TIME',
     hiringOrganization: {
       '@type': 'Organization',
-      name: job.company?.trim() || 'Direct GCC Employer'
+      name: job.company?.trim() || 'Direct GCC Employer',
+      ...(job.companyWebsite ? { sameAs: job.companyWebsite } : {})
     },
     jobLocation: {
       '@type': 'Place',
@@ -357,12 +358,13 @@ export function buildOrganizationSchema(): Record<string, any> {
 export function buildJobPostingSchema(job: JobAd): Record<string, any> | null {
   const node = buildJobPostingNode(job);
   if (!node) return null;
-  const countryInfo = GCC_COUNTRIES[job.country];
-  const breadcrumb = buildBreadcrumbListNode([
-    { name: 'Home', path: '/' },
-    { name: `${countryInfo?.name || 'GCC'} Jobs`, path: `/country/${job.country}` },
-    { name: job.title, path: `/job/${job.slug || job.id}` }
-  ]);
+  const countryInfo = job.country ? GCC_COUNTRIES[job.country] : undefined;
+  const breadcrumbItems: BreadcrumbItem[] = [{ name: 'Home', path: '/' }];
+  if (job.country && countryInfo) {
+    breadcrumbItems.push({ name: `${countryInfo.name} Jobs`, path: `/country/${job.country}` });
+  }
+  breadcrumbItems.push({ name: job.title || job.company || `Vacancy ${job.id}`, path: `/job/${job.slug || job.id}` });
+  const breadcrumb = buildBreadcrumbListNode(breadcrumbItems);
   return buildSeoGraph([breadcrumb, node]);
 }
 

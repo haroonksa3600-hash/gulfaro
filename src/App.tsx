@@ -411,26 +411,31 @@ export default function App() {
     }
 
     if (selectedJob) {
-      const countryName = GCC_COUNTRIES[selectedJob.country]?.name || 'GCC';
-      const locationLabel = selectedJob.city?.trim()
-        ? `${selectedJob.city.trim()}, ${countryName}`
-        : countryName;
+      const displayHeadline =
+        selectedJob.title?.trim() || selectedJob.company?.trim() || `Job Vacancy #${selectedJob.id}`;
+      const countryName = selectedJob.country ? GCC_COUNTRIES[selectedJob.country]?.name || '' : '';
+      const locationParts = [selectedJob.city?.trim(), countryName].filter(Boolean);
+      const locationLabel = locationParts.length > 0 ? locationParts.join(', ') : 'GCC';
       const active = isJobActiveAndUnexpired(selectedJob);
-      const companySuffix = selectedJob.company ? ` – ${selectedJob.company}` : '';
+      const companySuffix =
+        selectedJob.title?.trim() && selectedJob.company?.trim()
+          ? ` – ${selectedJob.company.trim()}`
+          : '';
       const jobCanonical = `/job/${selectedJob.slug || selectedJob.id}`;
-      const jobBreadcrumb = buildBreadcrumbListNode([
-        { name: 'Home', path: '/' },
-        { name: `${countryName} Jobs`, path: `/country/${selectedJob.country}` },
-        { name: selectedJob.title, path: jobCanonical }
-      ]);
+      const breadcrumbItems = [{ name: 'Home', path: '/' }];
+      if (selectedJob.country && countryName) {
+        breadcrumbItems.push({ name: `${countryName} Jobs`, path: `/country/${selectedJob.country}` });
+      }
+      breadcrumbItems.push({ name: displayHeadline, path: jobCanonical });
+      const jobBreadcrumb = buildBreadcrumbListNode(breadcrumbItems);
 
       applyRouteSeo({
         title: active
-          ? `${selectedJob.title}${companySuffix} (${locationLabel}) | Gulfaro`
-          : `${selectedJob.title} (Expired)${companySuffix} (${locationLabel}) | Gulfaro`,
+          ? `${displayHeadline}${companySuffix} (${locationLabel}) | Gulfaro`
+          : `${displayHeadline} (Expired)${companySuffix} (${locationLabel}) | Gulfaro`,
         description:
           (selectedJob.description || '').replace(/\s+/g, ' ').trim().slice(0, 155) ||
-          `${selectedJob.title} opportunity${selectedJob.company ? ` at ${selectedJob.company}` : ''} in ${locationLabel}.`,
+          `${displayHeadline} opportunity${selectedJob.company ? ` at ${selectedJob.company}` : ''} in ${locationLabel}.`,
         canonicalPath: jobCanonical,
         robots: active ? 'index, follow' : 'noindex, follow',
         ogType: 'article',
@@ -860,7 +865,11 @@ export default function App() {
           const inDesc = (job.description || '').toLowerCase().includes(q);
           const inComp = (job.company || '').toLowerCase().includes(q);
           const inCity = (job.city || '').toLowerCase().includes(q);
-          const inCat = getJobCategoryName(job.category, { title: job.title, subcategory: job.subcategory }).toLowerCase().includes(q);
+          const inCat = job.category?.trim()
+            ? getJobCategoryName(job.category, { title: job.title, subcategory: job.subcategory })
+                .toLowerCase()
+                .includes(q)
+            : false;
           const inSub = job.subcategory?.toLowerCase().includes(q) || false;
           const inReq = job.requirements?.some(r => r.toLowerCase().includes(q)) || false;
           if (!inTitle && !inDesc && !inComp && !inCity && !inCat && !inSub && !inReq) return false;
@@ -877,7 +886,9 @@ export default function App() {
           if (!a.isUrgent && b.isUrgent) return 1;
         }
         if (sortBy === 'expiring') {
-          return new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime();
+          const expA = a.expiresAt ? new Date(a.expiresAt).getTime() : Number.MAX_SAFE_INTEGER;
+          const expB = b.expiresAt ? new Date(b.expiresAt).getTime() : Number.MAX_SAFE_INTEGER;
+          return (Number.isNaN(expA) ? Number.MAX_SAFE_INTEGER : expA) - (Number.isNaN(expB) ? Number.MAX_SAFE_INTEGER : expB);
         }
         if (a.packageType === 'sponsored' && b.packageType !== 'sponsored') return -1;
         if (b.packageType === 'sponsored' && a.packageType !== 'sponsored') return 1;

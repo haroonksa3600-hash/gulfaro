@@ -5,6 +5,7 @@ export type SuperAdminSection =
   | 'users'
   | 'employers'
   | 'jobs'
+  | 'post_job'
   | 'auth_settings'
   | 'emails'
   | 'reports'

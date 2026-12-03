@@ -447,7 +447,8 @@ function formatPublicSalary(job: JobAd): string {
   if (job.salaryDisplay && job.salaryDisplay.trim()) {
     return job.salaryDisplay.trim();
   }
-  const currency = job.currency || GCC_COUNTRIES[job.country]?.currencyCode || 'SAR';
+  const countryInfo = job.country ? GCC_COUNTRIES[job.country] : undefined;
+  const currency = job.currency || countryInfo?.currencyCode || 'SAR';
   if (job.salaryMin && job.salaryMin > 0) {
     const minFormatted = job.salaryMin.toLocaleString('en-US');
     const maxFormatted = job.salaryMax && job.salaryMax > job.salaryMin
@@ -455,7 +456,7 @@ function formatPublicSalary(job: JobAd): string {
       : '';
     return `${minFormatted}${maxFormatted} ${currency} / ${job.salaryPeriod || 'monthly'}`;
   }
-  return job.salaryNegotiable ? 'Negotiable' : 'Competitive';
+  return job.salaryNegotiable ? 'Negotiable' : '';
 }
 
 export function sanitizePublicJobForAgent(
@@ -465,41 +466,46 @@ export function sanitizePublicJobForAgent(
 ): Record<string, any> {
   const cleanOrigin = origin.replace(/\/+$/, '');
   const slugOrId = job.slug || job.id;
-  const countryMeta = GCC_COUNTRIES[job.country];
-  const categoryName = getJobCategoryName(job.category, {
-    title: job.title,
-    subcategory: job.subcategory
-  });
+  const countryMeta = job.country ? GCC_COUNTRIES[job.country] : undefined;
+  const categoryName = job.category
+    ? getJobCategoryName(job.category, {
+        title: job.title,
+        subcategory: job.subcategory
+      })
+    : '';
   const cleanDesc = String(job.description || '').replace(/\s+/g, ' ').trim();
-  const contactMethod = job.contactMethod || (job.contactPhone && !job.contactEmail ? 'phone' : 'email');
+  const contactMethod = job.contactMethod || ((job.contactWhatsapp || job.contactPhone) && !job.contactEmail ? 'phone' : 'email');
 
   const base: Record<string, any> = {
     id: job.id,
     slug: job.slug,
     url: `${cleanOrigin}/job/${encodeURIComponent(slugOrId)}`,
-    title: job.title,
-    company: job.company || 'Direct GCC Employer',
+    title: job.title || job.company || `Vacancy ${job.id}`,
+    ...(job.company ? { company: job.company } : {}),
+    ...(job.companyWebsite ? { companyWebsite: job.companyWebsite } : {}),
     companyType: job.companyType || 'direct-employer',
-    country: job.country,
-    countryName: countryMeta?.name || job.country,
-    city: job.city,
+    ...(job.country ? { country: job.country, countryName: countryMeta?.name || job.country } : {}),
+    ...(job.city ? { city: job.city } : {}),
     ...(job.district ? { district: job.district } : {}),
-    category: job.category,
-    categoryName,
+    ...(job.category ? { category: job.category, categoryName } : {}),
     ...(job.subcategory ? { subcategory: job.subcategory } : {}),
-    employmentType: job.employmentType,
-    workMode: job.workMode || 'on-site',
-    vacanciesCount: job.vacanciesCount || 1,
-    salaryDisplay: formatPublicSalary(job),
+    ...(job.employmentType ? { employmentType: job.employmentType } : {}),
+    ...(job.workMode ? { workMode: job.workMode } : {}),
+    ...(job.vacanciesCount ? { vacanciesCount: job.vacanciesCount } : {}),
+    ...(formatPublicSalary(job) ? { salaryDisplay: formatPublicSalary(job) } : {}),
+    ...(job.applicationMethod ? { applicationMethod: job.applicationMethod } : {}),
+    ...(job.applicationUrl ? { applicationUrl: job.applicationUrl } : {}),
     isEmployerVerified: Boolean(job.isEmployerVerified),
     isFeatured: Boolean(job.isFeatured),
     isUrgent: Boolean(job.isUrgent),
     postedAt: job.postedAt,
-    expiresAt: job.expiresAt
+    ...(job.expiresAt ? { expiresAt: job.expiresAt } : {})
   };
 
   if (!includeFullDetails) {
-    base.descriptionSnippet = cleanDesc.length > 220 ? `${cleanDesc.slice(0, 217)}...` : cleanDesc;
+    if (cleanDesc) {
+      base.descriptionSnippet = cleanDesc.length > 220 ? `${cleanDesc.slice(0, 217)}...` : cleanDesc;
+    }
     return base;
   }
 

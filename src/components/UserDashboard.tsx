@@ -97,33 +97,43 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3">
-              {savedJobsList.map(job => (
-                <div
-                  key={job.id}
-                  className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                >
-                  <div>
-                    <div className="text-xs text-slate-500 mb-1 flex items-center gap-2">
-                      <span>{GCC_COUNTRIES[job.country]?.flag}</span>
-                      <span>
-                        {job.city?.trim() ? `${job.city.trim()}, ` : ''}
-                        {GCC_COUNTRIES[job.country]?.name}
-                      </span>
-                      <span>·</span>
-                      <span className="font-semibold text-slate-700">{job.company}</span>
+              {savedJobsList.map(job => {
+                const countryInfo = job.country ? GCC_COUNTRIES[job.country] : undefined;
+                const displayTitle = job.title?.trim() || job.company?.trim() || `Vacancy #${job.id}`;
+                const locationText = [job.city?.trim(), countryInfo?.name].filter(Boolean).join(', ');
+                const hasSalary = Boolean(job.salaryMin || job.salaryMax || (job.salaryNegotiable && !job.isAdminPosted));
+                return (
+                  <div
+                    key={job.id}
+                    className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      {(locationText || (job.title?.trim() && job.company?.trim())) && (
+                        <div className="text-xs text-slate-500 mb-1 flex items-center gap-2">
+                          {countryInfo?.flag && <span>{countryInfo.flag}</span>}
+                          {locationText && <span>{locationText}</span>}
+                          {locationText && job.title?.trim() && job.company?.trim() && <span>·</span>}
+                          {job.title?.trim() && job.company?.trim() && (
+                            <span className="font-semibold text-slate-700">{job.company}</span>
+                          )}
+                        </div>
+                      )}
+                      <h3
+                        onClick={() => onSelectJob(job)}
+                        className="font-bold text-slate-900 text-base hover:text-teal-700 cursor-pointer"
+                      >
+                        {displayTitle}
+                      </h3>
+                      {hasSalary && (
+                        <p className="text-xs text-teal-700 font-semibold mt-1">
+                          {job.salaryNegotiable && !job.salaryMin
+                            ? 'Salary Negotiable'
+                            : `${job.currency ? `${job.currency} ` : ''}${job.salaryMin?.toLocaleString() || ''}${
+                                job.salaryMax ? ` - ${job.salaryMax.toLocaleString()}` : ''
+                              }`}
+                        </p>
+                      )}
                     </div>
-                    <h3
-                      onClick={() => onSelectJob(job)}
-                      className="font-bold text-slate-900 text-base hover:text-teal-700 cursor-pointer"
-                    >
-                      {job.title}
-                    </h3>
-                    <p className="text-xs text-teal-700 font-semibold mt-1">
-                      {job.salaryNegotiable
-                        ? 'Salary Negotiable'
-                        : `${job.currency} ${job.salaryMin?.toLocaleString() || ''} - ${job.salaryMax?.toLocaleString() || ''}`}
-                    </p>
-                  </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -143,7 +153,8 @@ export const UserDashboard: React.FC<UserDashboardProps> = ({
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

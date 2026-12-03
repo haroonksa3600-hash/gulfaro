@@ -2,6 +2,83 @@
   {
     "adminId": "sa-owner-1",
     "adminUsername": "Haroon555",
+    "action": "ADMIN_UPDATE_JOB",
+    "targetType": "job",
+    "targetId": "GF-5888",
+    "details": "Updated job \"Promoted Draft Role\"",
+    "ip": "127.0.0.1",
+    "id": "aud-1796282279441-8ba0a8",
+    "createdAt": "2026-12-03T07:17:59.441Z"
+  },
+  {
+    "adminId": "sa-owner-1",
+    "adminUsername": "Haroon555",
+    "action": "ADMIN_UPDATE_JOB",
+    "targetType": "job",
+    "targetId": "GF-5888",
+    "details": "Updated job \"Promoted Draft Role\"",
+    "ip": "127.0.0.1",
+    "id": "aud-1796282279431-eb78b2",
+    "createdAt": "2026-12-03T07:17:59.431Z"
+  },
+  {
+    "adminId": "sa-owner-1",
+    "adminUsername": "Haroon555",
+    "action": "ADMIN_CREATE_JOB",
+    "targetType": "job",
+    "targetId": "GF-5540",
+    "details": "Published job \"Senior Commissioning Engineer\" at Gulf Verification Partners",
+    "ip": "127.0.0.1",
+    "id": "aud-1796282279367-81321f",
+    "createdAt": "2026-12-03T07:17:59.367Z"
+  },
+  {
+    "adminId": "sa-owner-1",
+    "adminUsername": "Haroon555",
+    "action": "ADMIN_CREATE_JOB",
+    "targetType": "job",
+    "targetId": "GF-5750",
+    "details": "Published job \"Solo Test Verification Corp\" at Solo Test Verification Corp",
+    "ip": "127.0.0.1",
+    "id": "aud-1796282279358-b00166",
+    "createdAt": "2026-12-03T07:17:59.358Z"
+  },
+  {
+    "adminId": "sa-owner-1",
+    "adminUsername": "Haroon555",
+    "action": "ADMIN_CREATE_JOB",
+    "targetType": "job",
+    "targetId": "GF-9871",
+    "details": "Published job \"Title Only Verification Role\"",
+    "ip": "127.0.0.1",
+    "id": "aud-1796282279348-383b2a",
+    "createdAt": "2026-12-03T07:17:59.349Z"
+  },
+  {
+    "adminId": "sa-owner-1",
+    "adminUsername": "Haroon555",
+    "action": "ADMIN_SAVE_JOB_DRAFT",
+    "targetType": "job",
+    "targetId": "GF-5888",
+    "details": "Saved draft job \"GF-5888\"",
+    "ip": "127.0.0.1",
+    "id": "aud-1796282279324-289e68",
+    "createdAt": "2026-12-03T07:17:59.324Z"
+  },
+  {
+    "adminId": "sa-owner-1",
+    "adminUsername": "Haroon555",
+    "action": "ADMIN_SAVE_JOB_DRAFT",
+    "targetType": "job",
+    "targetId": "GF-9696",
+    "details": "Saved draft job \"GF-9696\"",
+    "ip": "127.0.0.1",
+    "id": "aud-1796282260087-2bff71",
+    "createdAt": "2026-12-03T07:17:40.087Z"
+  },
+  {
+    "adminId": "sa-owner-1",
+    "adminUsername": "Haroon555",
     "action": "PERMANENT_DELETE_USER",
     "targetType": "employer",
     "targetId": "usr-1794598977824-sr2z",

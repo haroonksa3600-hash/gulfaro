@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { GCC_COUNTRIES, GccCountry, JobAd } from '../../types/job';
 import {
   JOB_CATEGORIES,
+  getJobCategoryName,
   jobMatchesCategoryFilter,
   resolveJobCategoryId
 } from '../../data/categories';
@@ -19,7 +20,10 @@ import {
   Edit3,
   ExternalLink,
   X,
-  Flag
+  Flag,
+  Calendar,
+  FileText,
+  Send
 } from 'lucide-react';
 
 interface ManagedJob extends JobAd {
@@ -29,9 +33,15 @@ interface ManagedJob extends JobAd {
 
 interface JobsModerationViewProps {
   onToast: (msg: string, type?: 'success' | 'error') => void;
+  onOpenPostJob?: () => void;
+  onEditJobInFullEditor?: (job: JobAd) => void;
 }
 
-export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast }) => {
+export const JobsModerationView: React.FC<JobsModerationViewProps> = ({
+  onToast,
+  onOpenPostJob,
+  onEditJobInFullEditor
+}) => {
   const [jobs, setJobs] = useState<ManagedJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -42,22 +52,24 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
 
   const [editingJob, setEditingJob] = useState<ManagedJob | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [expiryModalJob, setExpiryModalJob] = useState<ManagedJob | null>(null);
+  const [customExpiryDate, setCustomExpiryDate] = useState<string>('');
   const [jobForm, setJobForm] = useState<any>({
     title: '',
     company: '',
-    country: 'saudi-arabia',
+    country: '',
     city: '',
-    category: 'engineering',
-    salaryMin: 5000,
-    salaryMax: 9000,
-    currency: 'SAR',
-    employmentType: 'full-time',
-    experienceLevel: '3-5-years',
-    iqamaRequirement: 'transferable',
+    category: '',
+    salaryMin: '',
+    salaryMax: '',
+    currency: '',
+    employmentType: '',
+    experienceLevel: '',
+    iqamaRequirement: '',
     contactEmail: '',
-    contactPhone: '+966 50 000 0000',
-    contactWhatsapp: '+966 50 000 0000',
-    companyType: 'direct-company',
+    contactPhone: '',
+    contactWhatsapp: '',
+    companyType: 'direct-employer',
     description: '',
     isFeatured: false,
     isUrgent: false,
@@ -80,18 +92,37 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
     loadJobs();
   }, []);
 
+  const isJobExpired = (j: ManagedJob, nowMs = Date.now()) => {
+    if (j.status === 'expired') return true;
+    if (j.status === 'active' && j.expiresAt) {
+      const t = new Date(j.expiresAt).getTime();
+      return !Number.isNaN(t) && t < nowMs;
+    }
+    return false;
+  };
+
   const filteredJobs = useMemo(() => {
+    const nowMs = Date.now();
     return jobs.filter(j => {
-      if (statusTab === 'featured' && !j.isFeatured) return false;
+      if (statusTab === 'admin_posted' && !j.isAdminPosted) return false;
+      else if (statusTab === 'employer_posted' && j.isAdminPosted) return false;
+      else if (statusTab === 'expired' && !isJobExpired(j, nowMs)) return false;
+      else if (statusTab === 'featured' && !j.isFeatured) return false;
       else if (statusTab === 'urgent' && !j.isUrgent) return false;
+      else if (statusTab === 'hidden' && j.status !== 'hidden' && j.status !== 'rejected') return false;
       else if (statusTab === 'reported' && !(j.openReportsCount && j.openReportsCount > 0)) return false;
-      else if (!['all', 'featured', 'urgent', 'reported'].includes(statusTab) && j.status !== statusTab) return false;
+      else if (
+        !['all', 'admin_posted', 'employer_posted', 'expired', 'featured', 'urgent', 'hidden', 'reported'].includes(statusTab) &&
+        j.status !== statusTab
+      ) {
+        return false;
+      }
 
       if (countryFilter !== 'all' && j.country !== countryFilter) return false;
       if (categoryFilter !== 'all' && !jobMatchesCategoryFilter(j, categoryFilter)) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
-        const hay = `${j.id} ${j.title} ${j.company} ${j.city} ${j.contactEmail || ''}`.toLowerCase();
+        const hay = `${j.id} ${j.title || ''} ${j.company || ''} ${j.city || ''} ${j.contactEmail || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -110,7 +141,7 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
     }
   };
 
-  const handleBulkAction = async (action: 'activate' | 'hide' | 'close' | 'feature' | 'unfeature' | 'delete') => {
+  const handleBulkAction = async (action: 'activate' | 'draft' | 'hide' | 'close' | 'feature' | 'unfeature' | 'delete') => {
     if (selectedIds.length === 0) return;
     if (action === 'delete' && !window.confirm(`Move ${selectedIds.length} selected jobs to Trash?`)) return;
     try {
@@ -140,10 +171,11 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
   };
 
   const handleDeleteJob = async (job: ManagedJob) => {
-    if (!window.confirm(`Move "${job.title}" (${job.id}) to Trash?`)) return;
+    const label = job.title || job.company || job.id;
+    if (!window.confirm(`Move "${label}" (${job.id}) to Trash?`)) return;
     try {
       await saFetch(`/jobs/${job.id}`, { method: 'DELETE' });
-      onToast(`Moved "${job.title}" to Trash.`, 'success');
+      onToast(`Moved "${label}" to Trash.`, 'success');
       await loadJobs();
     } catch (err: any) {
       onToast(err.message || 'Delete failed.', 'error');
@@ -175,29 +207,45 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
   };
 
   const openEdit = (j: ManagedJob) => {
+    if (onEditJobInFullEditor) {
+      onEditJobInFullEditor(j);
+      return;
+    }
     setEditingJob(j);
     setJobForm({
-      title: j.title,
-      company: j.company,
-      country: j.country,
-      city: j.city,
-      category: resolveJobCategoryId(j.category, { title: j.title, subcategory: j.subcategory }),
-      salaryMin: j.salaryMin || 0,
-      salaryMax: j.salaryMax || 0,
-      currency: j.currency,
-      employmentType: j.employmentType,
-      experienceLevel: j.experienceLevel,
-      iqamaRequirement: j.iqamaRequirement,
-      contactEmail: j.contactEmail,
-      contactPhone: j.contactPhone,
-      contactWhatsapp: j.contactWhatsapp,
-      companyType: j.companyType,
-      description: j.description,
+      title: j.title || '',
+      company: j.company || '',
+      country: j.country || '',
+      city: j.city || '',
+      category: j.category ? resolveJobCategoryId(j.category, { title: j.title, subcategory: j.subcategory }) : '',
+      salaryMin: j.salaryMin || '',
+      salaryMax: j.salaryMax || '',
+      currency: j.currency || '',
+      employmentType: j.employmentType || '',
+      experienceLevel: j.experienceLevel || '',
+      iqamaRequirement: j.iqamaRequirement || '',
+      contactEmail: j.contactEmail || '',
+      contactPhone: j.contactPhone || '',
+      contactWhatsapp: j.contactWhatsapp || '',
+      companyType: j.companyType || 'direct-employer',
+      description: j.description || '',
       isFeatured: j.isFeatured,
       isUrgent: j.isUrgent,
       status: j.status
     });
   };
+
+  const openExpiryModal = (j: ManagedJob) => {
+    setExpiryModalJob(j);
+    if (j.expiresAt) {
+      const parsed = new Date(j.expiresAt);
+      setCustomExpiryDate(!Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : '');
+    } else {
+      setCustomExpiryDate('');
+    }
+  };
+
+  const nowMs = Date.now();
 
   return (
     <div className="space-y-5">
@@ -205,31 +253,38 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
         <div>
           <h2 className="text-lg font-bold text-slate-900">Jobs Control & Post-Publish Moderation</h2>
           <p className="text-xs text-slate-500">
-            Valid employer jobs publish automatically with spam & restriction screening. Override visibility, featured status, expiry, or edit any ad here.
+            Manage both employer-submitted and Super Admin posted jobs. Publish drafts, unpublish listings, edit any field, or adjust expiry dates.
           </p>
         </div>
         <button
           onClick={() => {
-            setEditingJob(null);
-            setShowCreateModal(true);
+            if (onOpenPostJob) {
+              onOpenPostJob();
+            } else {
+              setEditingJob(null);
+              setShowCreateModal(true);
+            }
           }}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-teal-700 text-white rounded-lg text-xs font-bold self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          <span>Publish Job Directly</span>
+          <span>Post a Job</span>
         </button>
       </div>
 
-      {/* Status Filter Tabs */}
+      {/* Status & Source Filter Tabs */}
       <div className="flex flex-wrap items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-2 text-xs">
         {[
-          { id: 'all', label: `All (${jobs.length})` },
-          { id: 'active', label: `Active (${jobs.filter(j => j.status === 'active').length})` },
+          { id: 'all', label: `All Jobs (${jobs.length})` },
+          { id: 'admin_posted', label: `Admin Posted (${jobs.filter(j => j.isAdminPosted).length})` },
+          { id: 'employer_posted', label: `Employer Posted (${jobs.filter(j => !j.isAdminPosted).length})` },
+          { id: 'active', label: `Published (${jobs.filter(j => j.status === 'active').length})` },
+          { id: 'draft', label: `Draft (${jobs.filter(j => j.status === 'draft').length})` },
+          { id: 'expired', label: `Expired (${jobs.filter(j => isJobExpired(j, nowMs)).length})` },
           { id: 'featured', label: `Featured (${jobs.filter(j => j.isFeatured).length})` },
           { id: 'urgent', label: `Urgent (${jobs.filter(j => j.isUrgent).length})` },
           { id: 'hidden', label: `Hidden (${jobs.filter(j => j.status === 'hidden' || j.status === 'rejected').length})` },
           { id: 'closed', label: `Closed (${jobs.filter(j => j.status === 'closed').length})` },
-          { id: 'expired', label: `Expired (${jobs.filter(j => j.status === 'expired').length})` },
           { id: 'reported', label: `Reported (${jobs.filter(j => j.openReportsCount && j.openReportsCount > 0).length})` }
         ].map(tab => (
           <button
@@ -286,7 +341,8 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs">
             <span className="font-bold text-slate-800 tabular-nums">{selectedIds.length} job(s) selected</span>
             <div className="flex flex-wrap items-center gap-1.5">
-              <button onClick={() => handleBulkAction('activate')} className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-semibold">Activate</button>
+              <button onClick={() => handleBulkAction('activate')} className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded font-semibold">Publish</button>
+              <button onClick={() => handleBulkAction('draft')} className="px-2.5 py-1 bg-slate-100 text-slate-700 border border-slate-200 rounded font-semibold">Move to Draft</button>
               <button onClick={() => handleBulkAction('feature')} className="px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded font-semibold">Feature</button>
               <button onClick={() => handleBulkAction('hide')} className="px-2.5 py-1 bg-slate-100 text-slate-700 border border-slate-200 rounded font-semibold">Hide</button>
               <button onClick={() => handleBulkAction('close')} className="px-2.5 py-1 bg-slate-100 text-slate-700 border border-slate-200 rounded font-semibold">Close</button>
@@ -310,7 +366,7 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                   />
                 </th>
                 <th className="py-3 px-3 font-semibold">Job Advertisement</th>
-                <th className="py-3 px-3 font-semibold">Country & City</th>
+                <th className="py-3 px-3 font-semibold">Location & Category</th>
                 <th className="py-3 px-3 font-semibold">Visibility / Flags</th>
                 <th className="py-3 px-3 font-semibold">Metrics & Expiry</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
@@ -324,7 +380,9 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                 <tr><td colSpan={7} className="py-10 text-center text-slate-500">No job advertisements match filters.</td></tr>
               ) : (
                 filteredJobs.map(j => {
-                  const countryInfo = GCC_COUNTRIES[j.country as GccCountry];
+                  const countryInfo = j.country ? GCC_COUNTRIES[j.country as GccCountry] : undefined;
+                  const catName = j.category ? getJobCategoryName(j.category, { title: j.title, subcategory: j.subcategory }) : '';
+                  const displayTitle = j.title || j.company || `Untitled (${j.id})`;
                   return (
                     <tr key={j.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-3">
@@ -335,8 +393,13 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                         />
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                          <span>{j.title}</span>
+                        <div className="font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                          <span>{displayTitle}</span>
+                          {j.isAdminPosted && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold">
+                              Admin Posted
+                            </span>
+                          )}
                           {j.openReportsCount && j.openReportsCount > 0 ? (
                             <span className="inline-flex items-center gap-0.5 text-[10px] bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded font-bold">
                               <Flag className="w-2.5 h-2.5" /> {j.openReportsCount}
@@ -344,11 +407,17 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                           ) : null}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {j.company} · <span className="font-mono text-slate-400">{j.id}</span>
+                          {j.company ? `${j.company} · ` : ''}
+                          <span className="font-mono text-slate-400">{j.id}</span>
                         </div>
                       </td>
                       <td className="py-3 px-3 text-slate-600">
-                        {countryInfo ? `${countryInfo.flag} ${j.city || countryInfo.name}` : (j.city || j.country)}
+                        <div>
+                          {countryInfo
+                            ? `${countryInfo.flag} ${[j.city, countryInfo.name].filter(Boolean).join(', ')}`
+                            : j.city || '—'}
+                        </div>
+                        {catName && <div className="text-[11px] text-slate-400">{catName}</div>}
                       </td>
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-1">
@@ -380,30 +449,42 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                       </td>
                       <td className="py-3 px-3 tabular-nums text-[11px] text-slate-600">
                         <div>{j.viewsCount || 0} views · {j.inquiriesCount || 0} inquiries</div>
-                        <div className="text-slate-400">Exp: {j.expiresAt ? new Date(j.expiresAt).toLocaleDateString() : '—'}</div>
+                        <button
+                          type="button"
+                          onClick={() => openExpiryModal(j)}
+                          className="text-slate-500 hover:text-teal-700 inline-flex items-center gap-1 underline decoration-dotted"
+                          title="Change expiry date"
+                        >
+                          <Calendar className="w-3 h-3" />
+                          <span>Exp: {j.expiresAt ? new Date(j.expiresAt).toLocaleDateString() : 'No deadline'}</span>
+                        </button>
                       </td>
                       <td className="py-3 px-3">
                         <span className={`px-2 py-0.5 rounded text-[11px] font-semibold capitalize ${
                           j.status === 'active'
                             ? 'bg-emerald-100 text-emerald-800'
+                            : j.status === 'draft'
+                            ? 'bg-indigo-100 text-indigo-800'
                             : j.status === 'hidden' || j.status === 'rejected'
                             ? 'bg-amber-100 text-amber-800'
                             : 'bg-slate-200 text-slate-700'
                         }`}>
-                          {j.status}
+                          {j.status === 'active' ? 'Published' : j.status}
                         </span>
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center justify-end gap-1">
-                          <a
-                            href={`/job/${j.slug || j.id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-1.5 rounded hover:bg-slate-200 text-slate-600"
-                            title="View Live Ad"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
+                          {j.status !== 'draft' && (
+                            <a
+                              href={`/job/${j.slug || j.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 rounded hover:bg-slate-200 text-slate-600"
+                              title="View Public Job Page"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
                           <button
                             onClick={() => openEdit(j)}
                             className="p-1.5 rounded hover:bg-slate-200 text-slate-600"
@@ -412,25 +493,43 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            onClick={() => handleQuickPatch(j.id, { extendDays: 30 }, `Extended ${j.id} expiry by 30 days.`)}
+                            onClick={() => openExpiryModal(j)}
                             className="p-1.5 rounded hover:bg-teal-100 text-teal-700"
-                            title="Extend Expiry +30 Days"
+                            title="Change / Extend Expiry Date"
                           >
                             <Clock className="w-3.5 h-3.5" />
                           </button>
-                          {j.status === 'active' ? (
+                          {j.status === 'draft' ? (
                             <button
-                              onClick={() => handleQuickPatch(j.id, { status: 'hidden' }, `Hidden job ${j.id} from public site.`)}
-                              className="p-1.5 rounded hover:bg-amber-100 text-amber-700"
-                              title="Hide Job from Public Feed"
+                              onClick={() => handleQuickPatch(j.id, { status: 'active' }, `Published draft ${j.id}.`)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-[11px]"
+                              title="Publish Draft"
                             >
-                              <EyeOff className="w-3.5 h-3.5" />
+                              <Send className="w-3 h-3" />
+                              <span>Publish</span>
                             </button>
+                          ) : j.status === 'active' ? (
+                            <>
+                              <button
+                                onClick={() => handleQuickPatch(j.id, { status: 'draft' }, `Unpublished ${j.id} to Draft.`)}
+                                className="p-1.5 rounded hover:bg-indigo-100 text-indigo-700"
+                                title="Unpublish to Draft"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleQuickPatch(j.id, { status: 'hidden' }, `Hidden job ${j.id} from public site.`)}
+                                className="p-1.5 rounded hover:bg-amber-100 text-amber-700"
+                                title="Hide Job from Public Feed"
+                              >
+                                <EyeOff className="w-3.5 h-3.5" />
+                              </button>
+                            </>
                           ) : (
                             <button
-                              onClick={() => handleQuickPatch(j.id, { status: 'active' }, `Activated job ${j.id}.`)}
+                              onClick={() => handleQuickPatch(j.id, { status: 'active' }, `Published / restored job ${j.id}.`)}
                               className="p-1.5 rounded hover:bg-emerald-100 text-emerald-700"
-                              title="Activate / Restore Job"
+                              title="Publish / Restore Job"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                             </button>
@@ -462,7 +561,99 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
         </div>
       </div>
 
-      {/* Create / Edit Job Modal */}
+      {/* Custom Expiry Date Modal */}
+      {expiryModalJob && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 max-w-md w-full p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">Change Expiry Date ({expiryModalJob.id})</h3>
+                <p className="text-[11px] text-slate-500 truncate max-w-xs">
+                  {expiryModalJob.title || expiryModalJob.company || 'Untitled job'}
+                </p>
+              </div>
+              <button onClick={() => setExpiryModalJob(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Custom Expiry Date</label>
+                <input
+                  type="date"
+                  value={customExpiryDate}
+                  onChange={e => setCustomExpiryDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleQuickPatch(
+                      expiryModalJob.id,
+                      { extendDays: 30 },
+                      `Extended ${expiryModalJob.id} expiry by 30 days.`
+                    );
+                    setExpiryModalJob(null);
+                  }}
+                  className="px-3 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg font-semibold"
+                >
+                  +30 Days Quick Extend
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleQuickPatch(
+                      expiryModalJob.id,
+                      { expiresAt: null },
+                      `Cleared expiry deadline on ${expiryModalJob.id}.`
+                    );
+                    setExpiryModalJob(null);
+                  }}
+                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-lg font-semibold"
+                >
+                  Remove Deadline
+                </button>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 text-xs">
+              <button
+                type="button"
+                onClick={() => setExpiryModalJob(null)}
+                className="px-4 py-2 border border-slate-300 rounded-lg font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const updates: Record<string, any> = {
+                    expiresAt: customExpiryDate ? customExpiryDate : null
+                  };
+                  if (expiryModalJob.status === 'expired' && customExpiryDate && new Date(`${customExpiryDate}T23:59:59Z`).getTime() > Date.now()) {
+                    updates.status = 'active';
+                  }
+                  await handleQuickPatch(
+                    expiryModalJob.id,
+                    updates,
+                    customExpiryDate ? `Updated ${expiryModalJob.id} expiry date to ${customExpiryDate}.` : `Cleared expiry date on ${expiryModalJob.id}.`
+                  );
+                  setExpiryModalJob(null);
+                }}
+                className="px-4 py-2 bg-slate-900 hover:bg-teal-700 text-white rounded-lg font-bold"
+              >
+                Save Date
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fallback Create / Edit Job Modal (when standalone editor prop is not provided) */}
       {(showCreateModal || editingJob) && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl border border-slate-200 max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl">
@@ -483,20 +674,18 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
             <form onSubmit={handleSaveJobForm} className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Job Title *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Job Title</label>
                   <input
                     type="text"
-                    required
                     value={jobForm.title}
                     onChange={e => setJobForm({ ...jobForm, title: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Company *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Company</label>
                   <input
                     type="text"
-                    required
                     value={jobForm.company}
                     onChange={e => setJobForm({ ...jobForm, company: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
@@ -510,27 +699,28 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                   <select
                     value={jobForm.country}
                     onChange={e => {
-                      const c = e.target.value as GccCountry;
+                      const c = e.target.value as GccCountry | '';
                       setJobForm({
                         ...jobForm,
                         country: c,
-                        currency: GCC_COUNTRIES[c]?.currencyCode || 'SAR'
+                        currency: c ? GCC_COUNTRIES[c]?.currencyCode || jobForm.currency : jobForm.currency
                       });
                     }}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   >
+                    <option value="">Not Selected</option>
                     {Object.values(GCC_COUNTRIES).map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">CITY / REGION</label>
+                  <label className="block font-semibold text-slate-700 mb-1">City</label>
                   <input
                     type="text"
                     value={jobForm.city}
                     onChange={e => setJobForm({ ...jobForm, city: e.target.value })}
-                    placeholder="Enter city or region"
+                    placeholder="Optional city"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>
@@ -541,6 +731,7 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                     onChange={e => setJobForm({ ...jobForm, category: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   >
+                    <option value="">Not Selected</option>
                     {JOB_CATEGORIES.map(cat => (
                       <option key={cat.id} value={cat.id}>{cat.name}</option>
                     ))}
@@ -554,7 +745,7 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                   <input
                     type="number"
                     value={jobForm.salaryMin}
-                    onChange={e => setJobForm({ ...jobForm, salaryMin: Number(e.target.value) })}
+                    onChange={e => setJobForm({ ...jobForm, salaryMin: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>
@@ -563,7 +754,7 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                   <input
                     type="number"
                     value={jobForm.salaryMax}
-                    onChange={e => setJobForm({ ...jobForm, salaryMax: Number(e.target.value) })}
+                    onChange={e => setJobForm({ ...jobForm, salaryMax: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   />
                 </div>
@@ -574,7 +765,8 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                     onChange={e => setJobForm({ ...jobForm, status: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                   >
-                    <option value="active">Active (Live)</option>
+                    <option value="active">Published (Active)</option>
+                    <option value="draft">Draft</option>
                     <option value="hidden">Hidden</option>
                     <option value="closed">Closed</option>
                     <option value="expired">Expired</option>
@@ -582,64 +774,14 @@ export const JobsModerationView: React.FC<JobsModerationViewProps> = ({ onToast 
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Contact Email</label>
-                  <input
-                    type="email"
-                    value={jobForm.contactEmail}
-                    onChange={e => setJobForm({ ...jobForm, contactEmail: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">WhatsApp</label>
-                  <input
-                    type="text"
-                    value={jobForm.contactWhatsapp}
-                    onChange={e => setJobForm({ ...jobForm, contactWhatsapp: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Phone</label>
-                  <input
-                    type="text"
-                    value={jobForm.contactPhone}
-                    onChange={e => setJobForm({ ...jobForm, contactPhone: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Description *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Description</label>
                 <textarea
                   rows={4}
-                  required
                   value={jobForm.description}
                   onChange={e => setJobForm({ ...jobForm, description: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
-              </div>
-
-              <div className="flex items-center gap-6 pt-1">
-                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={jobForm.isFeatured}
-                    onChange={e => setJobForm({ ...jobForm, isFeatured: e.target.checked })}
-                  />
-                  Featured Listing
-                </label>
-                <label className="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={jobForm.isUrgent}
-                    onChange={e => setJobForm({ ...jobForm, isUrgent: e.target.checked })}
-                  />
-                  Urgent Hiring
-                </label>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

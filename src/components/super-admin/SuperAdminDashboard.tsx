@@ -4,6 +4,7 @@ import { saFetch, clearStoredSuperAdminToken } from './api';
 import { OverviewAnalyticsView } from './OverviewAnalyticsView';
 import { UsersEmployersView } from './UsersEmployersView';
 import { JobsModerationView } from './JobsModerationView';
+import { SuperAdminPostJobView } from './SuperAdminPostJobView';
 import { AuthRegistrationsView } from './AuthRegistrationsView';
 import { EmailSystemView } from './EmailSystemView';
 import { ReportsView } from './ReportsView';
@@ -13,11 +14,13 @@ import { MarketplaceSettingsView } from './MarketplaceSettingsView';
 import { AdminRolesView } from './AdminRolesView';
 import { SecurityLogsView } from './SecurityLogsView';
 import { EmergencyControlsView } from './EmergencyControlsView';
+import { JobAd } from '../../types/job';
 import {
   LayoutDashboard,
   Users,
   Building2,
   Briefcase,
+  PlusCircle,
   UserCheck,
   Mail,
   Flag,
@@ -54,6 +57,7 @@ const NAV_ITEMS: Array<{
   { id: 'users', label: 'Users Management', permission: 'users', icon: Users },
   { id: 'employers', label: 'Employer Accounts', permission: 'employers', icon: Building2 },
   { id: 'jobs', label: 'Jobs Control & Ads', permission: 'jobs', icon: Briefcase },
+  { id: 'post_job', label: 'Post a Job', permission: 'jobs', icon: PlusCircle },
   { id: 'auth_settings', label: 'Registration & Auth', permission: 'auth_settings', icon: UserCheck },
   { id: 'emails', label: 'Email & Notifications', permission: 'emails', icon: Mail },
   { id: 'reports', label: 'Reports & Safety', permission: 'reports', icon: Flag },
@@ -74,6 +78,7 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
   onNavigateHome
 }) => {
   const [activeSection, setActiveSection] = useState<SuperAdminSection>('overview');
+  const [editingJobForAdmin, setEditingJobForAdmin] = useState<JobAd | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<Array<{ id: number; msg: string; type: 'success' | 'error' }>>([]);
   const [remainingSeconds, setRemainingSeconds] = useState(Math.max(5, inactivityTimeoutMinutes) * 60);
@@ -181,6 +186,9 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
               <button
                 key={item.id}
                 onClick={() => {
+                  if (item.id === 'post_job') {
+                    setEditingJobForAdmin(null);
+                  }
                   setActiveSection(item.id);
                   setMobileMenuOpen(false);
                 }}
@@ -275,7 +283,30 @@ export const SuperAdminDashboard: React.FC<SuperAdminDashboardProps> = ({
           )}
           {activeSection === 'users' && <UsersEmployersView mode="users" onToast={addToast} />}
           {activeSection === 'employers' && <UsersEmployersView mode="employers" onToast={addToast} />}
-          {activeSection === 'jobs' && <JobsModerationView onToast={addToast} />}
+          {activeSection === 'jobs' && (
+            <JobsModerationView
+              onToast={addToast}
+              onOpenPostJob={() => {
+                setEditingJobForAdmin(null);
+                setActiveSection('post_job');
+              }}
+              onEditJobInFullEditor={job => {
+                setEditingJobForAdmin(job);
+                setActiveSection('post_job');
+              }}
+            />
+          )}
+          {activeSection === 'post_job' && (
+            <SuperAdminPostJobView
+              editingJob={editingJobForAdmin}
+              onClearEditing={() => setEditingJobForAdmin(null)}
+              onNavigateJobs={() => {
+                setEditingJobForAdmin(null);
+                setActiveSection('jobs');
+              }}
+              onToast={addToast}
+            />
+          )}
           {activeSection === 'auth_settings' && <AuthRegistrationsView onToast={addToast} />}
           {activeSection === 'emails' && <EmailSystemView onToast={addToast} />}
           {activeSection === 'reports' && <ReportsView onToast={addToast} />}

@@ -535,7 +535,7 @@ export const PostJobPage: React.FC<PostJobPageProps> = ({
               <p className="text-sm text-slate-600">
                 {publishedJob.company ? `${publishedJob.company} · ` : ''}
                 {publishedJob.city ? `${publishedJob.city}, ` : ''}
-                {GCC_COUNTRIES[publishedJob.country]?.name} · Ref{' '}
+                {publishedJob.country ? GCC_COUNTRIES[publishedJob.country]?.name : ''} · Ref{' '}
                 <span className="font-mono font-semibold text-slate-800">{publishedJob.id}</span>
               </p>
             </div>

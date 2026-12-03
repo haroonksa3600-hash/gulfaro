@@ -114,23 +114,26 @@ export type ExperienceLevel =
 
 export type CompanyType = 'direct-employer' | 'recruitment-agency' | 'confidential';
 
-export type AdStatus = 'active' | 'pending' | 'expired' | 'rejected' | 'hidden' | 'closed';
+export type AdStatus = 'active' | 'pending' | 'draft' | 'expired' | 'rejected' | 'hidden' | 'closed';
 export type AdPackage = 'standard' | 'featured' | 'sponsored';
+export type ApplicationMethod = 'gulfaro' | 'external_url' | 'email' | 'whatsapp';
 
 export interface JobAd {
   id: string;
   slug: string;
   title: string;
   company: string;
+  companyLogo?: string;
+  companyWebsite?: string;
   companyType: CompanyType;
-  country: GccCountry;
+  country: GccCountry | '';
   city: string;
   district?: string;
   category: string;
   subcategory?: string;
-  employmentType: EmploymentType;
+  employmentType: EmploymentType | '';
   vacanciesCount?: number;
-  workMode: 'on-site' | 'hybrid' | 'remote';
+  workMode: 'on-site' | 'hybrid' | 'remote' | '';
   salaryMin?: number;
   salaryMax?: number;
   salaryDisplay?: string;
@@ -144,7 +147,9 @@ export interface JobAd {
   benefits: string[];
   howToApply?: 'email';
   contactMethod?: 'email' | 'phone';
-  iqamaRequirement: IqamaStatus;
+  applicationMethod?: ApplicationMethod | '';
+  applicationUrl?: string;
+  iqamaRequirement: IqamaStatus | '';
   drivingLicenseRequired: boolean;
   genderPreference: 'any' | 'male' | 'female';
   educationLevel: string;
@@ -166,8 +171,11 @@ export interface JobAd {
   expiresAt: string;
   viewsCount: number;
   inquiriesCount: number;
-  userId: string;
+  userId: string | null;
   isEmployerVerified?: boolean;
+  isAdminPosted?: boolean;
+  postedByAdminId?: string;
+  postedByAdminUsername?: string;
   rejectionReason?: string;
 }
 

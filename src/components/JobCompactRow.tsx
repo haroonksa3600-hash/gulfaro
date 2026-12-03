@@ -17,31 +17,80 @@ export const JobCompactRow: React.FC<JobCompactRowProps> = ({
   onToggleSave,
   onSelectJob
 }) => {
-  const countryInfo = GCC_COUNTRIES[job.country];
+  const countryInfo = job.country ? GCC_COUNTRIES[job.country] : undefined;
 
-  const formatSalary = () => {
-    if (job.salaryNegotiable && !job.salaryMin) {
-      return job.salaryDisplay && !/negotiable/i.test(job.salaryDisplay)
-        ? `${job.currency} ${job.salaryDisplay}`
-        : 'Negotiable';
-    }
+  const formatSalary = (): string | null => {
+    const currencyPrefix = job.currency ? `${job.currency} ` : '';
     if (job.salaryMin && job.salaryMax) {
-      return `${job.currency} ${job.salaryMin.toLocaleString()}-${job.salaryMax.toLocaleString()}`;
+      return `${currencyPrefix}${job.salaryMin.toLocaleString()}-${job.salaryMax.toLocaleString()}`;
     }
     if (job.salaryMin) {
-      return `${job.currency} ${job.salaryMin.toLocaleString()}`;
+      return `${currencyPrefix}${job.salaryMin.toLocaleString()}`;
     }
-    return 'Negotiable';
+    if (job.salaryMax) {
+      return `Up to ${currencyPrefix}${job.salaryMax.toLocaleString()}`;
+    }
+    if (job.salaryDisplay && !/negotiable/i.test(job.salaryDisplay)) {
+      return `${currencyPrefix}${job.salaryDisplay}`;
+    }
+    if (job.salaryNegotiable && !job.isAdminPosted) {
+      return 'Negotiable';
+    }
+    return null;
   };
 
+  const salaryText = formatSalary();
   const isFeatured = job.packageType === 'sponsored' || job.isFeatured;
   const isEmployerVerified = storageService.isEmployerVerified(job);
   const showEmailContact = Boolean(job.contactEmail) && job.contactMethod !== 'phone';
   const showPhoneContact = Boolean(job.contactPhone) && job.contactMethod !== 'email';
   const telHref = showPhoneContact ? buildTelHref(job.contactPhone) : null;
 
-  const postDate = new Date(job.postedAt);
-  const formattedDate = postDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const hasTitle = Boolean(job.title?.trim());
+  const displayTitle = job.title?.trim() || job.company?.trim() || `Vacancy #${job.id}`;
+  const locationText = job.city?.trim() || countryInfo?.name || '';
+  const employmentText = job.employmentType?.trim() ? job.employmentType.replace(/-/g, ' ') : '';
+
+  const postDate = job.postedAt ? new Date(job.postedAt) : null;
+  const formattedDate =
+    postDate && !Number.isNaN(postDate.getTime())
+      ? postDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+      : '';
+
+  const subtitleParts: React.ReactNode[] = [];
+  if (locationText) {
+    subtitleParts.push(
+      <span key="loc" className="text-slate-700 font-medium">
+        {locationText}
+      </span>
+    );
+  }
+  if ((hasTitle && job.company?.trim()) || isEmployerVerified) {
+    subtitleParts.push(
+      <span key="comp" className="inline-flex items-center gap-1">
+        {hasTitle && job.company?.trim() && <span>{job.company}</span>}
+        {isEmployerVerified && (
+          <span title="Verified Employer" className="inline-flex items-center">
+            <ShieldCheck className="w-3 h-3 text-emerald-600 inline shrink-0" />
+          </span>
+        )}
+      </span>
+    );
+  }
+  if (employmentText) {
+    subtitleParts.push(
+      <span key="emp" className="capitalize">
+        {employmentText}
+      </span>
+    );
+  }
+  if (salaryText) {
+    subtitleParts.push(
+      <span key="sal" className="font-semibold text-teal-700">
+        {salaryText}
+      </span>
+    );
+  }
 
   return (
     <div
@@ -53,12 +102,14 @@ export const JobCompactRow: React.FC<JobCompactRowProps> = ({
       }`}
     >
       <div className="flex items-center gap-2.5 shrink-0 w-24 sm:w-28 text-slate-500">
-        <span className="text-sm" role="img" aria-label={countryInfo?.name}>
-          {countryInfo?.flag}
-        </span>
-        <span className="font-mono text-[11px] text-slate-500">
-          {formattedDate}
-        </span>
+        {countryInfo?.flag && (
+          <span className="text-sm" role="img" aria-label={countryInfo.name}>
+            {countryInfo.flag}
+          </span>
+        )}
+        {formattedDate && (
+          <span className="font-mono text-[11px] text-slate-500">{formattedDate}</span>
+        )}
       </div>
 
       <div className="flex-1 min-w-0 pr-3">
@@ -74,32 +125,26 @@ export const JobCompactRow: React.FC<JobCompactRowProps> = ({
             </span>
           )}
           <span className="font-bold text-slate-900 group-hover:text-teal-700 transition-colors truncate">
-            {job.title}
+            {displayTitle}
           </span>
         </div>
 
-        <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5 mt-0.5">
-          <span className="text-slate-700 font-medium">{job.city?.trim() || countryInfo?.name}</span>
-          <span>·</span>
-          <span className="inline-flex items-center gap-1">
-            <span>{job.company}</span>
-            {isEmployerVerified && (
-              <span title="Verified Employer" className="inline-flex items-center">
-                <ShieldCheck className="w-3 h-3 text-emerald-600 inline shrink-0" />
-              </span>
-            )}
-          </span>
-          <span>·</span>
-          <span className="capitalize">{job.employmentType.replace('-', ' ')}</span>
-          <span>·</span>
-          <span className="font-semibold text-teal-700">{formatSalary()}</span>
-        </div>
+        {subtitleParts.length > 0 && (
+          <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5 mt-0.5">
+            {subtitleParts.map((part, idx) => (
+              <React.Fragment key={idx}>
+                {idx > 0 && <span>·</span>}
+                {part}
+              </React.Fragment>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0" onClick={e => e.stopPropagation()}>
         {showEmailContact && (
           <a
-            href={`mailto:${job.contactEmail}?subject=${encodeURIComponent(`Application for ${job.title} (Ref: ${job.id})`)}`}
+            href={`mailto:${job.contactEmail}?subject=${encodeURIComponent(`Application for ${displayTitle} (Ref: ${job.id})`)}`}
             title="Direct Email"
             className="p-1.5 text-teal-700 hover:bg-teal-50 rounded transition-colors"
           >

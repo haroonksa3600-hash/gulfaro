@@ -985,6 +985,12 @@ async function startServer() {
     const users = await getUsers();
     const userById = new Map(users.map(u => [u.id, u]));
     return jobs.map(j => {
+      if (j.isAdminPosted && !j.userId) {
+        return {
+          ...j,
+          isEmployerVerified: false
+        };
+      }
       const owner = j.userId ? userById.get(j.userId) : undefined;
       const isVerified = owner
         ? (owner.role === 'employer' || owner.role === 'admin') && owner.emailVerified === true
@@ -1016,11 +1022,12 @@ async function startServer() {
 
   function formatJobLocationLabel(city?: string | null, countryName?: string | null): string {
     const cleanCity = String(city || '').trim();
-    const cleanCountry = String(countryName || '').trim() || 'GCC';
-    return cleanCity ? `${cleanCity}, ${cleanCountry}` : cleanCountry;
+    const cleanCountry = String(countryName || '').trim();
+    if (cleanCity && cleanCountry) return `${cleanCity}, ${cleanCountry}`;
+    return cleanCity || cleanCountry || 'GCC';
   }
 
-  // Get all published jobs (supports optional city/country/category/q search params; respects hideAllPublicJobs & filters out hidden/rejected jobs publicly)
+  // Get all published jobs (supports optional city/country/category/q search params; respects hideAllPublicJobs & filters out hidden/rejected/draft jobs publicly)
   app.get('/api/jobs', async (req: Request, res: Response) => {
     try {
       const settings = await getSiteSettings();
@@ -1028,7 +1035,7 @@ async function startServer() {
         return res.json([]);
       }
       const allJobs = await getJobs();
-      let visibleJobs = allJobs.filter(j => j.status !== 'hidden' && j.status !== 'rejected');
+      let visibleJobs = allJobs.filter(j => j.status !== 'hidden' && j.status !== 'rejected' && j.status !== 'draft');
 
       const cityParam = String(req.query.city || req.query.location || '').trim();
       const countryParam = String(req.query.country || '').trim().toLowerCase();
@@ -1101,7 +1108,7 @@ async function startServer() {
       const jobs = await getJobs();
       const job = findJobInList(jobs, idOrSlug);
 
-      if (job && job.status !== 'hidden' && job.status !== 'rejected') {
+      if (job && job.status !== 'hidden' && job.status !== 'rejected' && job.status !== 'draft') {
         const [enriched] = await enrichJobsVerifiedStatus([job]);
         res.json(enriched);
       } else {
@@ -1109,6 +1116,101 @@ async function startServer() {
       }
     } catch {
       res.status(500).json({ error: 'Failed to retrieve job.' });
+    }
+  });
+
+  // In-platform application submission strictly for active vacancies configured with applicationMethod === 'gulfaro'
+  const gulfaroApplyAttempts = new Map<string, number[]>();
+  app.post('/api/jobs/:id/apply', async (req: Request, res: Response) => {
+    try {
+      const settings = await getSiteSettings();
+      if (settings.emergency.hideAllPublicJobs || settings.emergency.emergencyShutdown || settings.emergency.maintenanceMode) {
+        return res.status(503).json({ error: 'Applications are temporarily paused during maintenance.' });
+      }
+
+      const ip = ((req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+      const nowMs = Date.now();
+      const recent = (gulfaroApplyAttempts.get(ip) || []).filter(ts => nowMs - ts < 15 * 60 * 1000);
+      if (recent.length >= 12) {
+        return res.status(429).json({ error: 'Too many application requests. Please wait a few minutes before applying again.' });
+      }
+      recent.push(nowMs);
+      gulfaroApplyAttempts.set(ip, recent);
+
+      const { id } = req.params;
+      const jobs = await getJobs();
+      const job = findJobInList(jobs, id);
+      if (!job || job.status !== 'active' || !isJobActiveAndUnexpired(job as any, nowMs)) {
+        return res.status(404).json({ error: 'This job vacancy is no longer accepting applications.' });
+      }
+      if (job.applicationMethod !== 'gulfaro') {
+        return res.status(400).json({ error: 'In-platform Gulfaro application is not enabled for this listing.' });
+      }
+
+      const {
+        applicantName,
+        applicantEmail,
+        applicantPhone,
+        applicantWhatsapp,
+        currentCity,
+        yearsExperience,
+        coverNote
+      } = req.body || {};
+
+      const cleanName = String(applicantName || '').trim().slice(0, 120);
+      const cleanEmail = String(applicantEmail || '').trim().toLowerCase().slice(0, 160);
+      const cleanPhone = String(applicantPhone || '').trim().slice(0, 40);
+      const cleanWhatsapp = String(applicantWhatsapp || cleanPhone || '').trim().slice(0, 40);
+      const cleanCity = String(currentCity || '').trim().slice(0, 100);
+      const cleanExp = String(yearsExperience || '').trim().slice(0, 60);
+      const cleanNote = String(coverNote || '').trim().slice(0, 2000);
+
+      if (!cleanName || cleanName.length < 2) {
+        return res.status(400).json({ error: 'Please enter your full name.' });
+      }
+      if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ error: 'Please enter a valid email address.' });
+      }
+      if (!cleanPhone && !cleanWhatsapp) {
+        return res.status(400).json({ error: 'Please provide a phone or WhatsApp contact number.' });
+      }
+
+      const actor = await resolveAuthenticatedActor(req);
+      const { getApplications, saveApplications } = await import('./server/repository');
+      const existingApps = await getApplications();
+      const newApplication = {
+        id: `app-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        jobId: job.id,
+        jobTitle: job.title || job.company || `Vacancy ${job.id}`,
+        companyName: job.company || '',
+        applicantUserId: actor?.id,
+        applicantName: cleanName,
+        applicantEmail: cleanEmail,
+        applicantPhone: cleanPhone || cleanWhatsapp,
+        applicantWhatsapp: cleanWhatsapp || cleanPhone,
+        currentCountry: job.country || 'saudi-arabia',
+        currentCity: cleanCity || job.city || '',
+        iqamaStatus: 'any',
+        yearsExperience: cleanExp,
+        coverNote: cleanNote,
+        appliedAt: new Date(nowMs).toISOString(),
+        status: 'new' as const
+      };
+      existingApps.unshift(newApplication);
+      await saveApplications(existingApps);
+
+      await upsertJob({
+        ...job,
+        inquiriesCount: (Number(job.inquiriesCount) || 0) + 1
+      });
+
+      res.status(201).json({
+        success: true,
+        applicationId: newApplication.id,
+        message: 'Your application has been submitted through Gulfaro.'
+      });
+    } catch {
+      res.status(500).json({ error: 'Failed to submit application.' });
     }
   });
 
@@ -1670,9 +1772,13 @@ async function startServer() {
       }
 
       const active = isJobActiveAndUnexpired(matchedJob as any);
-      const countryInfo = GCC_COUNTRIES[matchedJob.country as keyof typeof GCC_COUNTRIES];
-      const countryName = countryInfo?.name || matchedJob.country;
+      if (matchedJob.status === 'draft' || matchedJob.status === 'hidden' || matchedJob.status === 'rejected') {
+        return res.redirect(302, `${frontendOrigin}/`);
+      }
+      const countryInfo = matchedJob.country ? GCC_COUNTRIES[matchedJob.country as keyof typeof GCC_COUNTRIES] : undefined;
+      const countryName = countryInfo?.name || matchedJob.country || '';
       const locationLabel = formatJobLocationLabel(matchedJob.city, countryName);
+      const displayHeadline = matchedJob.title || matchedJob.company || `Job Vacancy ${matchedJob.id}`;
       const slugOrId = matchedJob.slug || matchedJob.id;
       const jobCanonicalUrl = `${frontendOrigin}/job/${encodeURIComponent(slugOrId)}`;
       const ogImage = `${frontendOrigin}/pwa-512x512.png`;
@@ -1680,10 +1786,10 @@ async function startServer() {
       const summaryDesc =
         cleanDesc.length > 160
           ? `${cleanDesc.slice(0, 157)}...`
-          : cleanDesc || `${matchedJob.title}${matchedJob.company ? ` at ${matchedJob.company}` : ''} in ${locationLabel}.`;
+          : cleanDesc || `${displayHeadline}${matchedJob.company && matchedJob.title ? ` at ${matchedJob.company}` : ''}${locationLabel ? ` (${locationLabel})` : ''}.`;
       const pageTitle = active
-        ? `${matchedJob.title}${matchedJob.company ? ` – ${matchedJob.company}` : ''} (${locationLabel}) | Gulfaro`
-        : `${matchedJob.title} (Expired)${matchedJob.company ? ` – ${matchedJob.company}` : ''} | Gulfaro`;
+        ? `${displayHeadline}${matchedJob.company && matchedJob.title ? ` – ${matchedJob.company}` : ''} (${locationLabel}) | Gulfaro`
+        : `${displayHeadline} (Expired)${matchedJob.company && matchedJob.title ? ` – ${matchedJob.company}` : ''} | Gulfaro`;
 
       const html = `<!doctype html>
 <html lang="en">
@@ -1710,7 +1816,7 @@ async function startServer() {
   </head>
   <body>
     <main style="font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 16px;">
-      <h1>${escapeHtml(matchedJob.title)}</h1>
+      <h1>${escapeHtml(displayHeadline)}</h1>
       <p>${matchedJob.company ? `<strong>${escapeHtml(matchedJob.company)}</strong> · ` : ''}${escapeHtml(locationLabel)}</p>
       <p>${escapeHtml(summaryDesc)}</p>
       <p><a href="${escapeHtml(jobCanonicalUrl)}">View Full Vacancy on Gulfaro</a></p>
@@ -2178,14 +2284,15 @@ ${xmlItems}
           ? (await enrichJobsVerifiedStatus([rawMatchedJob]))[0]
           : undefined;
 
-        if (matchedJob && matchedJob.status !== 'hidden' && matchedJob.status !== 'rejected') {
+        if (matchedJob && matchedJob.status !== 'hidden' && matchedJob.status !== 'rejected' && matchedJob.status !== 'draft') {
           const active = isJobActiveAndUnexpired(matchedJob as any);
-          const countryInfo = GCC_COUNTRIES[matchedJob.country as keyof typeof GCC_COUNTRIES];
-          const countryName = countryInfo?.name || matchedJob.country;
+          const countryInfo = matchedJob.country ? GCC_COUNTRIES[matchedJob.country as keyof typeof GCC_COUNTRIES] : undefined;
+          const countryName = countryInfo?.name || matchedJob.country || '';
           const categoryMeta = PUBLIC_JOB_CATEGORIES.find(
             c => c.slug === matchedJob.category || c.id === matchedJob.category
           );
           const locationLabel = formatJobLocationLabel(matchedJob.city, countryName);
+          const displayHeadline = matchedJob.title || matchedJob.company || `Job Vacancy ${matchedJob.id}`;
           const cleanDesc = (matchedJob.description || '').replace(/\s+/g, ' ').trim();
           const summaryDesc = cleanDesc.length > 155 ? `${cleanDesc.slice(0, 152)}...` : cleanDesc;
           const jobCanonicalPath = `/job/${matchedJob.slug || matchedJob.id}`;
@@ -2199,7 +2306,7 @@ ${xmlItems}
             'walk-in': 'FULL_TIME'
           };
 
-          const fullDescriptionParts = [String(matchedJob.description || '').trim()];
+          const fullDescriptionParts = [String(matchedJob.description || '').trim()].filter(Boolean);
           if (Array.isArray(matchedJob.responsibilities) && matchedJob.responsibilities.length > 0) {
             fullDescriptionParts.push(`Responsibilities: ${matchedJob.responsibilities.join('; ')}`);
           }
@@ -2210,11 +2317,12 @@ ${xmlItems}
             fullDescriptionParts.push(`Benefits: ${matchedJob.benefits.join('; ')}`);
           }
 
-          const jobBreadcrumbNode = buildServerBreadcrumbListNode(origin, [
-            { name: 'Home', path: '/' },
-            { name: `${countryName} Jobs`, path: `/country/${matchedJob.country}` },
-            { name: matchedJob.title, path: jobCanonicalPath }
-          ]);
+          const breadcrumbItems = [{ name: 'Home', path: '/' }];
+          if (matchedJob.country && countryName) {
+            breadcrumbItems.push({ name: `${countryName} Jobs`, path: `/country/${matchedJob.country}` });
+          }
+          breadcrumbItems.push({ name: displayHeadline, path: jobCanonicalPath });
+          const jobBreadcrumbNode = buildServerBreadcrumbListNode(origin, breadcrumbItems);
 
           const jobPostingNode =
             active && matchedJob.title && matchedJob.description
@@ -2231,7 +2339,7 @@ ${xmlItems}
                     value: matchedJob.id
                   },
                   datePosted: matchedJob.postedAt,
-                  validThrough: matchedJob.expiresAt,
+                  ...(matchedJob.expiresAt ? { validThrough: matchedJob.expiresAt } : {}),
                   employmentType: employmentMap[matchedJob.employmentType] || 'FULL_TIME',
                   ...(categoryMeta?.name || matchedJob.category
                     ? { occupationalCategory: categoryMeta?.name || matchedJob.category }
@@ -2244,7 +2352,8 @@ ${xmlItems}
                     : {}),
                   hiringOrganization: {
                     '@type': 'Organization',
-                    name: matchedJob.company || 'Direct GCC Employer'
+                    name: matchedJob.company || 'Direct GCC Employer',
+                    ...(matchedJob.companyWebsite ? { sameAs: matchedJob.companyWebsite } : {})
                   },
                   jobLocation: {
                     '@type': 'Place',
@@ -2287,14 +2396,14 @@ ${xmlItems}
                 }
               : null;
 
-          const companyTitleSuffix = matchedJob.company ? ` – ${matchedJob.company}` : '';
-          const companyAtClause = matchedJob.company ? ` at ${matchedJob.company}` : '';
+          const companyTitleSuffix = matchedJob.company && matchedJob.title ? ` – ${matchedJob.company}` : '';
+          const companyAtClause = matchedJob.company && matchedJob.title ? ` at ${matchedJob.company}` : '';
           template = applyServerSeoTags(template, {
             title: active
-              ? `${matchedJob.title}${companyTitleSuffix} (${locationLabel}) | Gulfaro`
-              : `${matchedJob.title} (Expired)${companyTitleSuffix} (${locationLabel}) | Gulfaro`,
+              ? `${displayHeadline}${companyTitleSuffix} (${locationLabel}) | Gulfaro`
+              : `${displayHeadline} (Expired)${companyTitleSuffix} (${locationLabel}) | Gulfaro`,
             description:
-              summaryDesc || `${matchedJob.title} opportunity${companyAtClause} in ${locationLabel}.`,
+              summaryDesc || `${displayHeadline} opportunity${companyAtClause} in ${locationLabel}.`,
             canonicalPath: jobCanonicalPath,
             robots: active ? 'index, follow' : 'noindex, follow',
             ogType: 'article',
