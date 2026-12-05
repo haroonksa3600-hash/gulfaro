@@ -1,2 +1,1 @@
 # ads.txt for Gulfaro (https://www.gulfaro.net)
-# Advertising on Gulfaro is served exclusively via Adsterra.

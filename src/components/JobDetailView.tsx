@@ -5,8 +5,6 @@ import { getJobCategoryName, jobMatchesCategoryFilter } from '../data/categories
 import { isJobActiveAndUnexpired } from '../data/gccDirectory';
 import { storageService } from '../services/storage';
 import { buildTelHref, buildWhatsAppChatUrl } from '../utils/phoneContact';
-import { JobDetailAdBanner } from './AdBanner';
-import { AdsterraNativeBanner } from './AdsterraNativeBanner';
 import {
   PhoneCall,
   Mail,
@@ -565,9 +563,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
               </div>
             )}
 
-            {/* Dedicated Job Details Adsterra Placement (between Job Overview & Position Details) */}
-            <JobDetailAdBanner jobId={job.id} />
-
             {/* Position Details (render only populated sections) */}
             {hasPositionDetails && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-5">
@@ -614,9 +609,6 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
                 )}
               </div>
             )}
-
-            {/* Native Banner Advertisement below Job Description */}
-            <AdsterraNativeBanner />
 
             {/* Benefits */}
             {job.benefits && job.benefits.length > 0 && (

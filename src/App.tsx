@@ -40,9 +40,6 @@ import { AuthPage } from './components/AuthPage';
 import { ForgotPasswordPage } from './components/ForgotPasswordPage';
 import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { VerifyEmailPage } from './components/VerifyEmailPage';
-import { AdBanner } from './components/AdBanner';
-import { AdsterraNativeBanner } from './components/AdsterraNativeBanner';
-import { AdsterraPopunder } from './components/AdsterraPopunder';
 import { LegalModal, CookieConsentBanner } from './components/LegalModals';
 import { Footer } from './components/Footer';
 import { JobNotFoundView } from './components/JobNotFoundView';
@@ -259,29 +256,6 @@ export default function App() {
     normalizedRoutePath.startsWith('/admin/') ||
     normalizedRoutePath === '/super-admin' ||
     normalizedRoutePath.startsWith('/super-admin/');
-
-  const isAuthOrAccountRoute =
-    normalizedRoutePath === '/verify-email' ||
-    normalizedRoutePath.startsWith('/verify-email/') ||
-    normalizedRoutePath === '/forgot-password' ||
-    normalizedRoutePath.startsWith('/forgot-password/') ||
-    normalizedRoutePath === '/reset-password' ||
-    normalizedRoutePath.startsWith('/reset-password/') ||
-    normalizedRoutePath === '/unauthorized' ||
-    normalizedRoutePath === '/post-job' ||
-    normalizedRoutePath === '/post' ||
-    normalizedRoutePath === '/my-job-posts' ||
-    normalizedRoutePath === '/manage-jobs' ||
-    activeTab === 'auth' ||
-    activeTab === 'dashboard' ||
-    activeTab === 'my-jobs';
-
-  const isMaintenanceOrShutdown = Boolean(
-    publicConfig?.emergency?.emergencyShutdown || publicConfig?.emergency?.maintenanceMode
-  );
-
-  const isPublicPopunderEligible =
-    !isAdminPortalRoute && !isAuthOrAccountRoute && !isMaintenanceOrShutdown;
 
   // Feature-detected WebMCP registration (read-only public tools on non-admin routes only)
   useEffect(() => {
@@ -1297,11 +1271,6 @@ export default function App() {
           heroSubtitle={publicConfig?.cms?.heroSubtitle}
         />
 
-        {/* Separated Leaderboard Advertisement */}
-        <div className="max-w-7xl mx-auto px-0 sm:px-6">
-          <AdBanner />
-        </div>
-
         {/* Latest Job Opportunities & Interactive Filter Explorer */}
         <section id="jobs-directory" className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 mb-6">
@@ -1589,13 +1558,6 @@ export default function App() {
           </div>
         </section>
 
-        {/* Native Banner Advertisement between Homepage Job Listings & Career Resources */}
-        {filteredJobs.length > 0 && (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-8">
-            <AdsterraNativeBanner />
-          </div>
-        )}
-
         {/* CV Writing & Interview Preparation Resources */}
         <HomepageEditorialSections onNavigatePath={navigateTo} />
       </div>
@@ -1718,8 +1680,6 @@ export default function App() {
         isInstalled={isPWAInstalled}
         platformOverride={modalPlatform}
       />
-
-      <AdsterraPopunder enabled={isPublicPopunderEligible} />
     </div>
   );
 }

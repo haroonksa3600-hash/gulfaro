@@ -7,7 +7,6 @@ import {
   jobMatchesPublicCategory
 } from '../data/gccDirectory';
 import { JobCard } from './JobCard';
-import { AdsterraNativeBanner } from './AdsterraNativeBanner';
 import { ArrowLeft, ArrowRight, Briefcase, Search } from 'lucide-react';
 
 interface CategoryPortalPageProps {
@@ -193,20 +192,15 @@ export const CategoryPortalPage: React.FC<CategoryPortalPageProps> = ({
               </div>
             ) : (
               <div className="space-y-4">
-                {matchingJobs.map((job, idx) => (
-                  <React.Fragment key={job.id}>
-                    <JobCard
-                      job={job}
-                      isSaved={savedJobIds.includes(job.id)}
-                      onToggleSave={onToggleSave}
-                      onSelectJob={onSelectJob}
-                    />
-                    {idx === 5 && <AdsterraNativeBanner />}
-                  </React.Fragment>
+                {matchingJobs.map(job => (
+                  <JobCard
+                    key={job.id}
+                    job={job}
+                    isSaved={savedJobIds.includes(job.id)}
+                    onToggleSave={onToggleSave}
+                    onSelectJob={onSelectJob}
+                  />
                 ))}
-                {matchingJobs.length > 0 && matchingJobs.length < 6 && (
-                  <AdsterraNativeBanner />
-                )}
               </div>
             )}
           </div>

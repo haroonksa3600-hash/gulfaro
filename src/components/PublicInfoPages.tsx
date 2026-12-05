@@ -136,7 +136,7 @@ export const PublicInfoPages: React.FC<PublicInfoPagesProps> = ({
     },
     'cookie-policy': {
       title: 'Cookie Policy',
-      subtitle: 'Details on essential session storage, user preferences, and third-party advertising cookies including Adsterra.',
+      subtitle: 'Details on essential session storage, site preferences, and browser cookies.',
       icon: <Cookie className="w-5 h-5 text-teal-400" />
     }
   };
@@ -384,17 +384,13 @@ export const PublicInfoPages: React.FC<PublicInfoPagesProps> = ({
               </section>
 
               <section className="space-y-2 bg-teal-50/70 border border-teal-200 rounded-xl p-5">
-                <h2 className="text-lg font-bold text-teal-950">3. Third-Party Advertising &amp; Adsterra</h2>
+                <h2 className="text-lg font-bold text-teal-950">3. Cookies &amp; Session Preferences</h2>
                 <p className="text-teal-950">
-                  Gulfaro displays third-party advertisements served through <strong>Adsterra</strong> to support free public access to job listings and career guides.
+                  Gulfaro uses essential cookies and local browser storage to support signed-in account sessions, saved job bookmarks, and site preferences.
                 </p>
                 <ul className="space-y-1.5 list-disc pl-5 text-teal-900">
-                  <li><strong>Use of Advertising Cookies:</strong> Third-party advertising partners such as Adsterra may use cookies or standard browser technologies to deliver ads, measure ad performance, and prevent repetitive impressions.</li>
-                  <li><strong>Managing Preferences &amp; Opt-Out:</strong> Visitors may manage or block third-party advertising cookies through their browser privacy settings or via{' '}
-                    <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" className="font-bold underline">
-                      aboutads.info
-                    </a>.
-                  </li>
+                  <li><strong>Essential Session Storage:</strong> Preserves authenticated sessions, saved vacancies, and consent preferences across page visits.</li>
+                  <li><strong>Managing Browser Settings:</strong> Visitors may clear or restrict cookies and local storage at any time through their browser privacy settings.</li>
                 </ul>
               </section>
 
@@ -489,7 +485,7 @@ export const PublicInfoPages: React.FC<PublicInfoPagesProps> = ({
               <section className="space-y-2">
                 <h2 className="text-lg font-bold text-slate-900">1. What Are Cookies & Local Storage?</h2>
                 <p>
-                  Cookies and browser local storage are small data files saved on your device when you visit websites. They enable core site functions such as staying signed in, remembering saved jobs, and supporting compliant advertising delivery.
+                  Cookies and browser local storage are small data files saved on your device when you visit websites. They enable core site functions such as staying signed in and remembering saved jobs.
                 </p>
               </section>
 
@@ -498,17 +494,13 @@ export const PublicInfoPages: React.FC<PublicInfoPagesProps> = ({
                 <ul className="space-y-2 list-disc pl-5">
                   <li><strong>Essential Functionality & Session Storage:</strong> Required to maintain signed-in account sessions, store bookmarked jobs, and record your cookie consent notice dismissal.</li>
                   <li><strong>Security & Integrity:</strong> Supports safe password recovery, verification tokens, and protection against automated abuse.</li>
-                  <li><strong>Third-Party Advertising Cookies (Adsterra):</strong> Our advertising partner Adsterra may set cookies to deliver relevant display ads, measure ad performance, and limit repetitive ad impressions.</li>
                 </ul>
               </section>
 
               <section className="space-y-2">
                 <h2 className="text-lg font-bold text-slate-900">3. Managing & Disabling Cookies</h2>
                 <p>
-                  You can clear or block cookies through your browser settings at any time. To manage third-party interest-based advertising preferences, you can also visit{' '}
-                  <a href="https://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" className="text-teal-700 font-semibold hover:underline">
-                    www.aboutads.info
-                  </a>. Disabling essential browser storage may affect saved jobs or signed-in sessions.
+                  You can clear or block cookies through your browser settings at any time. Disabling essential browser storage may affect saved jobs or signed-in sessions.
                 </p>
               </section>
             </>

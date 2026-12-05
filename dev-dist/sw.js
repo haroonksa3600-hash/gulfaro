@@ -78,12 +78,12 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "0.fqfgpva8uk8"
+    "revision": "0.kjpmpjgkc2o"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
     allowlist: [/^\/$/],
-    denylist: [/^\/api\/.*/, /^\/share\/.*/, /^\/sitemap\.xml$/, /^\/robots\.txt$/]
+    denylist: [/^\/api\/.*/, /^\/mcp$/, /^\/share\/.*/, /^\/\.well-known\/.*/, /^\/sitemap\.xml$/, /^\/robots\.txt$/, /^\/llms\.txt$/, /^\/index\.md$/, /^\/ads\.txt$/]
   }));
   workbox.registerRoute(/\/gulfaro-config\.js$/i, new workbox.NetworkOnly(), 'GET');
   workbox.registerRoute(/^\/api\/.*/i, new workbox.NetworkOnly(), 'GET');
