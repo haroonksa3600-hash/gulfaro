@@ -35,7 +35,11 @@ export const PASSWORD_RESET_SUCCESS_MESSAGE =
 const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
-const JWT_SESSION_SECRET = process.env.JWT_SECRET || 'gulfaro-user-session-jwt-secret-2026';
+const JWT_SESSION_SECRET =
+  (process.env.JWT_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+if (!process.env.JWT_SECRET?.trim()) {
+  console.warn('[Gulfaro Auth] JWT_SECRET environment variable not set; using ephemeral per-process signing key.');
+}
 
 let resendInstance: Resend | null = null;
 export function getResendClient(): Resend | null {
@@ -236,7 +240,9 @@ export function verifyPassword(password: string, stored: string): boolean {
   }
 
   // Graceful legacy support for un-migrated plain-text seed accounts (upgraded on login)
-  return password === stored;
+  const aDigest = crypto.createHash('sha256').update(password).digest();
+  const bDigest = crypto.createHash('sha256').update(stored).digest();
+  return crypto.timingSafeEqual(aDigest, bDigest);
 }
 
 export function hashToken(token: string): string {

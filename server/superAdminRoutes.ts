@@ -57,7 +57,9 @@ import {
 } from './authService';
 
 const SESSION_COOKIE_NAME = 'gulfaro_sa_session';
-const SA_JWT_SECRET = process.env.SUPER_ADMIN_JWT_SECRET || process.env.JWT_SECRET || 'gulfaro-super-admin-secret-key-2026';
+const SA_JWT_SECRET =
+  (process.env.SUPER_ADMIN_JWT_SECRET || process.env.JWT_SECRET || '').trim() ||
+  crypto.randomBytes(32).toString('hex');
 
 // Pending 2FA Email OTP map: challengeId -> { codeHash, adminId, expiresAt }
 const email2faOtpMap = new Map<string, { code: string; adminId: string; expiresAt: number }>();
@@ -67,21 +69,53 @@ interface AuthenticatedAdminRequest extends Request {
   adminSessionId?: string;
 }
 
+function escapeEmailHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripDangerousKeys<T extends Record<string, any>>(obj: T): T {
+  if (!obj || typeof obj !== 'object') return obj;
+  const clean: Record<string, any> = {};
+  for (const [key, val] of Object.entries(obj)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    clean[key] = val;
+  }
+  return clean as T;
+}
+
 function getClientIp(req: Request): string {
+  if (typeof req.ip === 'string' && req.ip.trim()) {
+    return req.ip.trim().slice(0, 100);
+  }
   const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim();
-  if (Array.isArray(fwd) && fwd.length > 0) return fwd[0].trim();
-  return req.socket?.remoteAddress || 'unknown';
+  if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim().slice(0, 100);
+  if (Array.isArray(fwd) && fwd.length > 0) return fwd[0].trim().slice(0, 100);
+  return (req.socket?.remoteAddress || 'unknown').slice(0, 100);
 }
 
 function getAppBaseUrl(req: Request): string {
   const configured = (process.env.FRONTEND_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '');
   if (configured) return configured;
   const fwdProto = req.headers['x-forwarded-proto'];
-  const proto = fwdProto ? (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto) : (req.secure ? 'https' : 'http');
+  const protoRaw = fwdProto ? (Array.isArray(fwdProto) ? fwdProto[0] : fwdProto) : (req.secure ? 'https' : 'http');
+  const proto = protoRaw === 'https' ? 'https' : 'http';
   const fwdHost = req.headers['x-forwarded-host'];
-  const host = fwdHost ? (Array.isArray(fwdHost) ? fwdHost[0] : fwdHost) : (req.headers.host || 'gulfaro.com');
-  return `${proto}://${host}`;
+  const hostRaw = fwdHost ? (Array.isArray(fwdHost) ? fwdHost[0] : fwdHost) : (req.headers.host || '');
+  const host = hostRaw.split(',')[0].trim();
+  if (
+    host &&
+    (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host) ||
+      /^([a-z0-9-]+\.)?gulfaro\.(net|com)$/i.test(host) ||
+      /^[a-z0-9-]+\.(hostingersite\.com|run\.app)$/i.test(host))
+  ) {
+    return `${proto}://${host}`;
+  }
+  return 'https://www.gulfaro.net';
 }
 
 function parseCookies(req: Request): Record<string, string> {
@@ -393,7 +427,7 @@ export function createSuperAdminRouter(): express.Router {
             subject: 'Gulfaro Super Admin 2FA Verification Code',
             category: 'security_alert',
             triggeredBy: admin.username,
-            html: `<p>Your Super Admin 2-Factor verification code is: <strong style="font-size:20px;letter-spacing:4px;">${code}</strong></p><p>Valid for 5 minutes. Login IP: ${ip}</p>`
+            html: `<p>Your Super Admin 2-Factor verification code is: <strong style="font-size:20px;letter-spacing:4px;">${code}</strong></p><p>Valid for 5 minutes. Login IP: ${escapeEmailHtml(ip)}</p>`
           });
         }
 
@@ -1332,7 +1366,7 @@ export function createSuperAdminRouter(): express.Router {
   router.patch('/jobs/:id', requirePermission('jobs'), async (req: AuthenticatedAdminRequest, res: Response) => {
     try {
       const { id } = req.params;
-      const updates = { ...(req.body || {}) };
+      const updates = stripDangerousKeys({ ...(req.body || {}) });
       const jobs = await getJobs();
       const existing = jobs.find(j => j.id && j.id.toLowerCase() === id.toLowerCase());
       if (!existing) return res.status(404).json({ error: 'Job not found.' });
@@ -1800,7 +1834,8 @@ export function createSuperAdminRouter(): express.Router {
         return res.status(400).json({ error: 'No matching recipients found for selected audience.' });
       }
 
-      const safeMessageHtml = String(message).replace(/\n/g, '<br/>');
+      const safeMessageHtml = escapeEmailHtml(String(message)).replace(/\r?\n/g, '<br/>');
+      const cleanSubject = String(subject).replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
       const html = `
         <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
           <div style="background:#0f172a;color:#ffffff;padding:20px 24px;border-bottom:3px solid #0d9488;">
@@ -1823,7 +1858,7 @@ export function createSuperAdminRouter(): express.Router {
       for (const to of recipients) {
         const result = await sendPlatformEmail({
           to,
-          subject: subject.trim(),
+          subject: cleanSubject,
           html,
           category: 'announcement',
           triggeredBy: req.admin!.username

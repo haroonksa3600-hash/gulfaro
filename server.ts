@@ -180,8 +180,42 @@ async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
 
+  // Disable X-Powered-By header & enforce baseline security headers (compatible with iframe preview & AdSense)
+  app.disable('x-powered-by');
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isProduction && (req.secure || req.headers['x-forwarded-proto'] === 'https')) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
   // Required behind Render / Cloud Run HTTPS reverse proxies
   app.set('trust proxy', 1);
+
+  function getClientIp(req: Request): string {
+    if (typeof req.ip === 'string' && req.ip.trim()) {
+      return req.ip.trim().slice(0, 100);
+    }
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.trim()) {
+      return fwd.split(',')[0].trim().slice(0, 100);
+    }
+    return (req.socket?.remoteAddress || 'unknown').slice(0, 100);
+  }
+
+  function stripDangerousKeys<T extends Record<string, any>>(obj: T): T {
+    if (!obj || typeof obj !== 'object') return obj;
+    const clean: Record<string, any> = {};
+    for (const [key, val] of Object.entries(obj)) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+      clean[key] = val;
+    }
+    return clean as T;
+  }
 
   // Express CORS middleware allowing Hostinger production domain & local preview, plus read-only MCP CORS
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -261,22 +295,26 @@ async function startServer() {
 
   app.post('/api/reports', async (req: Request, res: Response) => {
     try {
+      const ip = getClientIp(req);
+      const allowed = await checkDbRateLimit(`report:ip:${ip}`, 10, 15 * 60 * 1000);
+      if (!allowed) {
+        return res.status(429).json({ error: 'Too many report submissions. Please wait a few minutes and try again.' });
+      }
       const { targetType, targetId, targetTitle, category, reason, details, reporterName, reporterEmail } = req.body || {};
       if (!targetId || !reason) {
         return res.status(400).json({ error: 'Target ID and reason for reporting are required.' });
       }
-      const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown';
       const reports = await getReports();
       const newReport = {
         id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         targetType: (targetType === 'employer' || targetType === 'user' ? targetType : 'job') as 'job' | 'employer' | 'user',
-        targetId: String(targetId),
-        targetTitle: String(targetTitle || targetId),
-        category: (category || 'other') as any,
-        reason: String(reason).trim(),
-        details: String(details || '').trim(),
-        reporterName: String(reporterName || 'Anonymous Visitor').trim(),
-        reporterEmail: String(reporterEmail || '').trim().toLowerCase(),
+        targetId: String(targetId).trim().slice(0, 120),
+        targetTitle: String(targetTitle || targetId).trim().slice(0, 200),
+        category: String(category || 'other').trim().slice(0, 60) as any,
+        reason: String(reason).trim().slice(0, 500),
+        details: String(details || '').trim().slice(0, 2000),
+        reporterName: String(reporterName || 'Anonymous Visitor').trim().slice(0, 120),
+        reporterEmail: String(reporterEmail || '').trim().toLowerCase().slice(0, 160),
         reporterIp: ip,
         status: 'open' as const,
         createdAt: new Date().toISOString()
@@ -326,10 +364,16 @@ async function startServer() {
       return configured;
     }
     const forwardedProto = req.headers['x-forwarded-proto'];
-    const proto = forwardedProto ? (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto) : (req.secure ? 'https' : 'http');
+    const protoRaw = forwardedProto ? (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto) : (req.secure ? 'https' : 'http');
+    const proto = protoRaw === 'https' ? 'https' : 'http';
     const forwardedHost = req.headers['x-forwarded-host'];
-    const host = forwardedHost ? (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) : (req.headers.host || 'www.gulfaro.net');
-    return `${proto}://${host}`;
+    const hostRaw = forwardedHost ? (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) : (req.headers.host || '');
+    const host = hostRaw.split(',')[0].trim();
+    const candidateOrigin = host ? `${proto}://${host}` : '';
+    if (candidateOrigin && isAllowedCorsOrigin(candidateOrigin)) {
+      return candidateOrigin;
+    }
+    return 'https://www.gulfaro.net';
   }
 
   // =========================================================================
@@ -368,7 +412,7 @@ async function startServer() {
   app.post('/api/auth/resend-verification', async (req: Request, res: Response) => {
     try {
       const email = req.body?.email;
-      const clientIp = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown';
+      const clientIp = getClientIp(req);
       const result = await resendVerificationEmail(
         typeof email === 'string' ? email : '',
         getAppBaseUrl(req),
@@ -403,7 +447,7 @@ async function startServer() {
         return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
       }
 
-      const clientIp = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown';
+      const clientIp = getClientIp(req);
       const appUrl = getAppBaseUrl(req);
 
       const result = await sendRealPasswordResetEmail(email, appUrl, clientIp);
@@ -589,7 +633,7 @@ async function startServer() {
 
   // Secure user login verification (Email Address & Password ONLY)
   app.post('/api/auth/login', async (req: Request, res: Response) => {
-    const ip = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown';
+    const ip = getClientIp(req);
     const userAgent = (req.headers['user-agent'] || '').slice(0, 200);
     try {
       const settings = await getSiteSettings();
@@ -736,7 +780,12 @@ async function startServer() {
   // Pre-check duplicate account (Email or Phone)
   app.post('/api/auth/check-duplicate', async (req: Request, res: Response) => {
     try {
-      const { email, phone, whatsapp } = req.body;
+      const ip = getClientIp(req);
+      const allowed = await checkDbRateLimit(`check_dup:ip:${ip}`, 60, 15 * 60 * 1000);
+      if (!allowed) {
+        return res.status(429).json({ error: 'Too many requests. Please wait a few minutes and try again.' });
+      }
+      const { email, phone, whatsapp } = req.body || {};
       const users = await getUsers();
 
       if (email && typeof email === 'string') {
@@ -774,7 +823,7 @@ async function startServer() {
 
   // Public user registration (Job Seeker & Employer) — starts unverified and dispatches verification email
   app.post('/api/auth/register', async (req: Request, res: Response) => {
-    const clientIp = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown';
+    const clientIp = getClientIp(req);
     const userAgent = (req.headers['user-agent'] || '').slice(0, 200);
     try {
       const settings = await getSiteSettings();
@@ -1128,7 +1177,7 @@ async function startServer() {
         return res.status(503).json({ error: 'Applications are temporarily paused during maintenance.' });
       }
 
-      const ip = ((req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+      const ip = getClientIp(req);
       const nowMs = Date.now();
       const recent = (gulfaroApplyAttempts.get(ip) || []).filter(ts => nowMs - ts < 15 * 60 * 1000);
       if (recent.length >= 12) {
@@ -1380,8 +1429,9 @@ async function startServer() {
         requesterUserId: _rUid,
         requesterEmail: _rEmail,
         userId: _ignoredUserId,
-        ...cleanAdData
+        ...rawCleanAdData
       } = adData;
+      const cleanAdData = stripDangerousKeys(rawCleanAdData);
 
       const newJob = {
         ...cleanAdData,
@@ -1417,7 +1467,7 @@ async function startServer() {
     } catch (err: any) {
       console.error('Error creating job:', err);
       await appendSystemErrorEntry({ level: 'error', source: '/api/jobs', message: err?.message || 'Job publish error' }).catch(() => {});
-      res.status(500).json({ error: 'Failed to create job', details: err?.message });
+      res.status(500).json({ error: 'Failed to create job.' });
     }
   });
 
@@ -1439,8 +1489,9 @@ async function startServer() {
         viewsCount: _ignoredViews,
         inquiriesCount: _ignoredInq,
         postedAt: _ignoredPostedAt,
-        ...updates
+        ...rawUpdates
       } = req.body || {};
+      const updates = stripDangerousKeys(rawUpdates);
 
       const jobs = await getJobs();
       const existing = jobs.find(j => j.id.toLowerCase() === id.toLowerCase());
@@ -2076,7 +2127,9 @@ ${xmlItems}
           ? 'Submitted payload is too large. Please shorten the text and try again.'
           : err?.type === 'entity.parse.failed'
             ? 'Invalid JSON request payload.'
-            : err?.message || 'Internal server error.';
+            : isProduction
+              ? 'Internal server error.'
+              : (err?.message || 'Internal server error.');
       if (req.path === '/mcp') {
         return res.status(status >= 400 && status < 600 ? status : 400).json({
           jsonrpc: '2.0',
@@ -2812,7 +2865,7 @@ ${xmlItems}
         vite.ssrFixStacktrace(e);
       }
       console.error('Error handling route:', e);
-      res.status(500).end(e.stack);
+      res.status(500).end(isProduction ? 'Internal Server Error' : (e?.stack || 'Internal Server Error'));
     }
   });
 
