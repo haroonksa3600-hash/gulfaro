@@ -45,6 +45,8 @@ import {
   getReports,
   getSiteSettings,
   getUsers,
+  getUserViewedJobIds,
+  recordUserViewedJobs,
   saveReports,
   saveUser,
   upsertJob
@@ -1011,6 +1013,52 @@ async function startServer() {
   app.post('/api/auth/logout', (req: Request, res: Response) => {
     clearUserSessionCookie(req, res);
     res.json({ success: true });
+  });
+
+  // Get recently viewed job IDs for currently authenticated user
+  app.get('/api/user/viewed-jobs', async (req: Request, res: Response) => {
+    try {
+      const actor = await resolveAuthenticatedActor(req);
+      if (!actor || !actor.user) {
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      const viewedJobIds = await getUserViewedJobIds(actor.user.id);
+      return res.json({ success: true, viewedJobIds });
+    } catch (err) {
+      console.error('[User Viewed Jobs GET] Error:', err);
+      return res.status(500).json({ error: 'Failed to load viewed jobs history.' });
+    }
+  });
+
+  // Record one or more viewed job IDs for currently authenticated user
+  app.post('/api/user/viewed-jobs', async (req: Request, res: Response) => {
+    try {
+      const actor = await resolveAuthenticatedActor(req);
+      if (!actor || !actor.user) {
+        return res.status(401).json({ error: 'Authentication required.' });
+      }
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const incoming: string[] = [];
+      if (typeof body.jobId === 'string' && body.jobId.trim()) {
+        incoming.push(body.jobId.trim());
+      }
+      if (Array.isArray(body.jobIds)) {
+        for (const item of body.jobIds) {
+          if (typeof item === 'string' && item.trim()) {
+            incoming.push(item.trim());
+          }
+          if (incoming.length >= 500) break;
+        }
+      }
+      if (incoming.length === 0) {
+        return res.status(400).json({ error: 'A valid jobId or jobIds array is required.' });
+      }
+      const viewedJobIds = await recordUserViewedJobs(actor.user.id, incoming);
+      return res.json({ success: true, viewedJobIds });
+    } catch (err) {
+      console.error('[User Viewed Jobs POST] Error:', err);
+      return res.status(500).json({ error: 'Failed to save viewed jobs history.' });
+    }
   });
 
   // Sync users list (Admin-only; never exposed publicly)

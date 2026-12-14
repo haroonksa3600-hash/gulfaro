@@ -5,6 +5,9 @@ import { apiUrl, isMissingProductionBackendConfig } from './apiConfig';
 
 const STORAGE_KEY_JOBS = 'golfaro_jobs_v1';
 const STORAGE_KEY_SAVED = 'golfaro_saved_jobs_v1';
+const STORAGE_KEY_VIEWED_GUEST = 'gulfaro_viewed_jobs_v1';
+const STORAGE_KEY_VIEWED_USER_PREFIX = 'gulfaro_viewed_jobs_user_';
+const MAX_VIEWED_JOBS = 500;
 const STORAGE_KEY_USER = 'golfaro_current_user_v1';
 const STORAGE_KEY_ALL_USERS = 'golfaro_all_users_v1';
 export const STORAGE_KEY_GULFARO_USERS = 'gulfaro_users';
@@ -159,6 +162,8 @@ export function phonesMatch(phoneA?: string | null, phoneB?: string | null): boo
 class StorageService {
   private jobs: JobAd[] = [];
   private savedJobIds: Set<string> = new Set();
+  private viewedJobIds: string[] = [];
+  private viewedListeners: Set<(ids: string[]) => void> = new Set();
   private users: User[] = [];
   private currentUser: User | null = null;
 
@@ -290,6 +295,58 @@ class StorageService {
     } catch {
       this.currentUser = null;
     }
+
+    // Load recently viewed job IDs after resolving currentUser
+    this.loadViewedJobsFromStorage();
+  }
+
+  private normalizeViewedJobIds(raw: unknown): string[] {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of raw) {
+      if (typeof item !== 'string') continue;
+      const clean = item.trim();
+      if (!clean || clean.length > 128) continue;
+      if (!seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+      if (out.length >= MAX_VIEWED_JOBS) break;
+    }
+    return out;
+  }
+
+  private getUserViewedStorageKey(userId: string): string {
+    return `${STORAGE_KEY_VIEWED_USER_PREFIX}${userId}`;
+  }
+
+  private readGuestViewedFromStorage(): string[] {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_VIEWED_GUEST);
+      if (!raw) return [];
+      return this.normalizeViewedJobIds(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+
+  private loadViewedJobsFromStorage(): void {
+    try {
+      if (this.currentUser?.id) {
+        const rawUser = localStorage.getItem(this.getUserViewedStorageKey(this.currentUser.id));
+        const userList = rawUser ? this.normalizeViewedJobIds(JSON.parse(rawUser)) : [];
+        const guestList = this.readGuestViewedFromStorage();
+        this.viewedJobIds = this.normalizeViewedJobIds([...guestList, ...userList]);
+        if (guestList.length > 0) {
+          localStorage.setItem(this.getUserViewedStorageKey(this.currentUser.id), JSON.stringify(this.viewedJobIds));
+        }
+      } else {
+        this.viewedJobIds = this.readGuestViewedFromStorage();
+      }
+    } catch {
+      this.viewedJobIds = [];
+    }
   }
 
   private saveJobsToStorage() {
@@ -306,6 +363,32 @@ class StorageService {
     } catch (e) {
       console.error('Failed to save saved job IDs', e);
     }
+  }
+
+  private saveViewedToStorage() {
+    try {
+      if (this.currentUser?.id) {
+        localStorage.setItem(
+          this.getUserViewedStorageKey(this.currentUser.id),
+          JSON.stringify(this.viewedJobIds)
+        );
+      } else {
+        localStorage.setItem(STORAGE_KEY_VIEWED_GUEST, JSON.stringify(this.viewedJobIds));
+      }
+    } catch (e) {
+      console.error('Failed to save viewed job IDs', e);
+    }
+  }
+
+  private notifyViewedListeners() {
+    const snapshot = [...this.viewedJobIds];
+    this.viewedListeners.forEach(listener => {
+      try {
+        listener(snapshot);
+      } catch {
+        // Ignore subscriber error
+      }
+    });
   }
 
   // Auto-expire jobs past their expiresAt date
@@ -900,6 +983,115 @@ class StorageService {
     }
   }
 
+  // --- Recently Viewed Jobs ---
+
+  public subscribeViewedJobs(listener: (ids: string[]) => void): () => void {
+    this.viewedListeners.add(listener);
+    return () => {
+      this.viewedListeners.delete(listener);
+    };
+  }
+
+  public getViewedJobIds(): string[] {
+    return [...this.viewedJobIds];
+  }
+
+  public isJobViewed(id: string): boolean {
+    const cleanId = (id || '').trim();
+    return Boolean(cleanId) && this.viewedJobIds.includes(cleanId);
+  }
+
+  public markJobAsViewed(id: string): string[] {
+    const cleanId = (id || '').trim();
+    if (!cleanId) return this.getViewedJobIds();
+
+    this.viewedJobIds = this.normalizeViewedJobIds([
+      cleanId,
+      ...this.viewedJobIds.filter(existingId => existingId !== cleanId)
+    ]);
+    this.saveViewedToStorage();
+    this.notifyViewedListeners();
+
+    if (typeof window !== 'undefined' && this.currentUser?.id) {
+      fetch(apiUrl('/api/user/viewed-jobs'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: this.buildAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ jobId: cleanId })
+      })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => {
+          if (data?.success && Array.isArray(data.viewedJobIds)) {
+            this.viewedJobIds = this.normalizeViewedJobIds([
+              ...this.viewedJobIds,
+              ...data.viewedJobIds
+            ]);
+            this.saveViewedToStorage();
+            this.notifyViewedListeners();
+          }
+        })
+        .catch(() => {});
+    }
+
+    return this.getViewedJobIds();
+  }
+
+  public async syncViewedJobsWithServer(): Promise<string[]> {
+    if (typeof window === 'undefined' || !this.currentUser?.id) {
+      return this.getViewedJobIds();
+    }
+    const token = this.getAuthToken();
+    if (!token && !this.currentUser) {
+      return this.getViewedJobIds();
+    }
+
+    try {
+      const guestIds = this.readGuestViewedFromStorage();
+      if (guestIds.length > 0) {
+        const mergeRes = await fetch(apiUrl('/api/user/viewed-jobs'), {
+          method: 'POST',
+          credentials: 'include',
+          headers: this.buildAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ jobIds: guestIds })
+        });
+        if (mergeRes.ok) {
+          const mergeData = await mergeRes.json().catch(() => null);
+          if (mergeData?.success && Array.isArray(mergeData.viewedJobIds)) {
+            try {
+              localStorage.removeItem(STORAGE_KEY_VIEWED_GUEST);
+            } catch {}
+            this.viewedJobIds = this.normalizeViewedJobIds([
+              ...this.viewedJobIds.filter(id => !guestIds.includes(id)),
+              ...mergeData.viewedJobIds
+            ]);
+            this.saveViewedToStorage();
+            this.notifyViewedListeners();
+            return this.getViewedJobIds();
+          }
+        }
+      }
+
+      const res = await fetch(apiUrl('/api/user/viewed-jobs'), {
+        credentials: 'include',
+        headers: this.buildAuthHeaders()
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.success && Array.isArray(data.viewedJobIds)) {
+          this.viewedJobIds = this.normalizeViewedJobIds([
+            ...data.viewedJobIds,
+            ...this.viewedJobIds
+          ]);
+          this.saveViewedToStorage();
+          this.notifyViewedListeners();
+        }
+      }
+    } catch {
+      // Preserve localStorage state cleanly when offline
+    }
+    return this.getViewedJobIds();
+  }
+
   // --- User & Auth ---
 
   private saveUsersToStorage() {
@@ -920,6 +1112,7 @@ class StorageService {
   }
 
   public setCurrentUser(user: User | null): void {
+    const prevUserId = this.currentUser?.id || null;
     this.currentUser = user;
     try {
       if (user) {
@@ -931,6 +1124,10 @@ class StorageService {
       }
     } catch (e) {
       console.error(e);
+    }
+    if ((user?.id || null) !== prevUserId) {
+      this.loadViewedJobsFromStorage();
+      this.notifyViewedListeners();
     }
   }
 
@@ -952,6 +1149,7 @@ class StorageService {
             ...data.user,
             emailVerified: true
           });
+          this.syncViewedJobsWithServer().catch(() => {});
         } else {
           this.logoutUser();
         }
@@ -1028,6 +1226,7 @@ class StorageService {
         this.users = usersList;
         this.saveUsersToStorage();
         this.setCurrentUser(authenticatedUser);
+        this.syncViewedJobsWithServer().catch(() => {});
         return { success: true, user: authenticatedUser };
       }
 
@@ -1294,6 +1493,8 @@ class StorageService {
   public logoutUser(): void {
     this.currentUser = null;
     this.setAuthToken(null);
+    this.loadViewedJobsFromStorage();
+    this.notifyViewedListeners();
     try {
       localStorage.removeItem(STORAGE_KEY_SESSION);
       localStorage.removeItem(STORAGE_KEY_USER);

@@ -97,6 +97,7 @@ export const JobDetailView: React.FC<JobDetailViewProps> = ({
 
   useEffect(() => {
     storageService.incrementViews(job.id);
+    storageService.markJobAsViewed(job.id);
   }, [job.id]);
 
   const getPublicJobUrl = (): string => {

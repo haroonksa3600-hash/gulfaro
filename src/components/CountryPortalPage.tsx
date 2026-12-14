@@ -25,6 +25,7 @@ interface CountryPortalPageProps {
   countrySlug?: string;
   jobs: JobAd[];
   savedJobIds: string[];
+  viewedJobIds?: string[];
   onToggleSave: (id: string) => void;
   onSelectJob: (job: JobAd) => void;
   onNavigate: (path: string) => void;
@@ -34,10 +35,12 @@ export const CountryPortalPage: React.FC<CountryPortalPageProps> = ({
   countrySlug,
   jobs,
   savedJobIds,
+  viewedJobIds = [],
   onToggleSave,
   onSelectJob,
   onNavigate
 }) => {
+  const viewedJobSet = useMemo(() => new Set(viewedJobIds), [viewedJobIds]);
   const [cityFilter, setCityFilter] = useState<string>('');
   const [categorySlugFilter, setCategorySlugFilter] = useState<string>('');
   const [searchInput, setSearchInput] = useState<string>('');
@@ -262,6 +265,7 @@ export const CountryPortalPage: React.FC<CountryPortalPageProps> = ({
                     key={job.id}
                     job={job}
                     isSaved={savedJobIds.includes(job.id)}
+                    isViewed={viewedJobSet.has(job.id)}
                     onToggleSave={onToggleSave}
                     onSelectJob={onSelectJob}
                   />

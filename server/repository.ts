@@ -61,6 +61,7 @@ const TOKENS_FILE = path.join(DATA_DIR, 'reset_tokens.json');
 const VERIFICATIONS_FILE = path.join(DATA_DIR, 'verification_codes.json');
 const EMAIL_VERIFICATION_TOKENS_FILE = path.join(DATA_DIR, 'email_verification_tokens.json');
 const RATE_LIMITS_FILE = path.join(DATA_DIR, 'auth_rate_limits.json');
+const VIEWED_JOBS_FILE = path.join(DATA_DIR, 'user_viewed_jobs.json');
 
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -1961,4 +1962,161 @@ export async function saveApplications(apps: JobApplicationRecord[]): Promise<vo
       );
     }
   });
+}
+
+// =========================================================================
+// Per-User Viewed Jobs History (Postgres OR JSON depending on DB_BACKEND)
+// =========================================================================
+
+const MAX_VIEWED_JOBS_PER_USER = 500;
+
+interface JsonViewedJobEntry {
+  jobId: string;
+  viewedAt: string;
+}
+
+function normalizeViewedJobIdsInput(rawIds: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of rawIds) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 128) continue;
+    if (/[\u0000-\u001F\u007F]/.test(trimmed)) continue;
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+    if (out.length >= MAX_VIEWED_JOBS_PER_USER) break;
+  }
+  return out;
+}
+
+function readViewedJobsJson(): Record<string, JsonViewedJobEntry[]> {
+  try {
+    if (!fs.existsSync(VIEWED_JOBS_FILE)) return {};
+    const parsed = JSON.parse(fs.readFileSync(VIEWED_JOBS_FILE, 'utf-8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeViewedJobsJson(store: Record<string, JsonViewedJobEntry[]>): void {
+  fs.writeFileSync(VIEWED_JOBS_FILE, JSON.stringify(store, null, 2), 'utf-8');
+}
+
+let viewedJobsSchemaPromise: Promise<void> | null = null;
+
+async function ensureUserViewedJobsTable(): Promise<void> {
+  if (!isPostgresEnabled()) return;
+  if (!viewedJobsSchemaPromise) {
+    viewedJobsSchemaPromise = (async () => {
+      try {
+        await dbQuery(`
+          CREATE TABLE IF NOT EXISTS public.user_viewed_jobs (
+            user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+            job_id TEXT NOT NULL,
+            viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (user_id, job_id)
+          )
+        `);
+        await dbQuery(`
+          CREATE INDEX IF NOT EXISTS idx_user_viewed_jobs_user_viewed_at
+            ON public.user_viewed_jobs (user_id, viewed_at DESC)
+        `);
+        await dbQuery(`ALTER TABLE public.user_viewed_jobs ENABLE ROW LEVEL SECURITY`).catch(() => {});
+      } catch (err) {
+        viewedJobsSchemaPromise = null;
+        throw err;
+      }
+    })();
+  }
+  await viewedJobsSchemaPromise;
+}
+
+export async function getUserViewedJobIds(userId: string): Promise<string[]> {
+  const cleanUserId = (userId || '').trim();
+  if (!cleanUserId) return [];
+
+  if (!isPostgresEnabled()) {
+    const store = readViewedJobsJson();
+    const list = Array.isArray(store[cleanUserId]) ? store[cleanUserId] : [];
+    return [...list]
+      .sort((a, b) => new Date(b.viewedAt).getTime() - new Date(a.viewedAt).getTime())
+      .slice(0, MAX_VIEWED_JOBS_PER_USER)
+      .map(entry => entry.jobId);
+  }
+
+  await ensureUserViewedJobsTable();
+  const res = await dbQuery<{ job_id: string }>(
+    `SELECT job_id
+     FROM public.user_viewed_jobs
+     WHERE user_id = $1
+     ORDER BY viewed_at DESC
+     LIMIT $2`,
+    [cleanUserId, MAX_VIEWED_JOBS_PER_USER]
+  );
+  return res.rows.map(r => r.job_id);
+}
+
+export async function recordUserViewedJobs(userId: string, rawJobIds: string[]): Promise<string[]> {
+  const cleanUserId = (userId || '').trim();
+  if (!cleanUserId) return [];
+  const normalized = normalizeViewedJobIdsInput(rawJobIds);
+  if (normalized.length === 0) {
+    return getUserViewedJobIds(cleanUserId);
+  }
+
+  if (!isPostgresEnabled()) {
+    const store = readViewedJobsJson();
+    const existing = Array.isArray(store[cleanUserId]) ? store[cleanUserId] : [];
+    const byId = new Map<string, string>();
+    for (const item of existing) {
+      if (item?.jobId) {
+        byId.set(item.jobId, item.viewedAt || new Date().toISOString());
+      }
+    }
+    const baseMs = Date.now();
+    // Preserve caller recency order (index 0 is newest)
+    normalized.forEach((jobId, idx) => {
+      byId.set(jobId, new Date(baseMs - idx).toISOString());
+    });
+    const sorted: JsonViewedJobEntry[] = Array.from(byId.entries())
+      .map(([jobId, viewedAt]) => ({ jobId, viewedAt }))
+      .sort((a, b) => new Date(b.viewedAt).getTime() - new Date(a.viewedAt).getTime())
+      .slice(0, MAX_VIEWED_JOBS_PER_USER);
+    store[cleanUserId] = sorted;
+    writeViewedJobsJson(store);
+    return sorted.map(item => item.jobId);
+  }
+
+  await ensureUserViewedJobsTable();
+  const baseMs = Date.now();
+  await withTransaction(async (client) => {
+    for (let idx = 0; idx < normalized.length; idx++) {
+      const jobId = normalized[idx];
+      const viewedIso = new Date(baseMs - idx).toISOString();
+      await client.query(
+        `INSERT INTO public.user_viewed_jobs (user_id, job_id, viewed_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (user_id, job_id) DO UPDATE SET viewed_at = EXCLUDED.viewed_at`,
+        [cleanUserId, jobId, viewedIso]
+      );
+    }
+    await client.query(
+      `DELETE FROM public.user_viewed_jobs
+       WHERE user_id = $1
+         AND job_id NOT IN (
+           SELECT job_id
+           FROM public.user_viewed_jobs
+           WHERE user_id = $1
+           ORDER BY viewed_at DESC
+           LIMIT $2
+         )`,
+      [cleanUserId, MAX_VIEWED_JOBS_PER_USER]
+    );
+  });
+
+  return getUserViewedJobIds(cleanUserId);
 }

@@ -75,6 +75,8 @@ export default function App() {
   const [jobs, setJobs] = useState<JobAd[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(storageService.getCurrentUser());
   const [savedJobIds, setSavedJobIds] = useState<string[]>(storageService.getSavedJobIds());
+  const [viewedJobIds, setViewedJobIds] = useState<string[]>(storageService.getViewedJobIds());
+  const viewedJobSet = useMemo(() => new Set(viewedJobIds), [viewedJobIds]);
   const [currentPath, setCurrentPath] = useState<string>(
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
@@ -208,9 +210,11 @@ export default function App() {
   };
 
   useEffect(() => {
+    const unsubscribeViewed = storageService.subscribeViewedJobs(setViewedJobIds);
     const allJobs = storageService.getJobs();
     setJobs(allJobs);
     setSavedJobIds(storageService.getSavedJobIds());
+    setViewedJobIds(storageService.getViewedJobIds());
 
     fetchPublicPlatformConfig().then(cfg => {
       if (cfg) {
@@ -244,6 +248,10 @@ export default function App() {
         // Ignore query error
       }
     }
+
+    return () => {
+      unsubscribeViewed();
+    };
   }, []);
 
   useEffect(() => {
@@ -731,6 +739,7 @@ export default function App() {
   const handleAuthSuccess = (user: User) => {
     setAuthNotice(null);
     setCurrentUser(user);
+    storageService.syncViewedJobsWithServer().catch(() => {});
     if (user.role === 'employer' && user.emailVerified === true) {
       setActiveTab('my-jobs');
       navigateTo('/my-job-posts');
@@ -1191,6 +1200,7 @@ export default function App() {
         <CountryPortalPage
           jobs={jobs}
           savedJobIds={savedJobIds}
+          viewedJobIds={viewedJobIds}
           onToggleSave={handleToggleSaveJob}
           onSelectJob={handleSelectJob}
           onNavigate={navigateTo}
@@ -1206,6 +1216,7 @@ export default function App() {
             countrySlug={countrySlug}
             jobs={jobs}
             savedJobIds={savedJobIds}
+            viewedJobIds={viewedJobIds}
             onToggleSave={handleToggleSaveJob}
             onSelectJob={handleSelectJob}
             onNavigate={navigateTo}
@@ -1220,6 +1231,7 @@ export default function App() {
         <CategoryPortalPage
           jobs={jobs}
           savedJobIds={savedJobIds}
+          viewedJobIds={viewedJobIds}
           onToggleSave={handleToggleSaveJob}
           onSelectJob={handleSelectJob}
           onNavigate={navigateTo}
@@ -1235,6 +1247,7 @@ export default function App() {
             categorySlug={categorySlug}
             jobs={jobs}
             savedJobIds={savedJobIds}
+            viewedJobIds={viewedJobIds}
             onToggleSave={handleToggleSaveJob}
             onSelectJob={handleSelectJob}
             onNavigate={navigateTo}
@@ -1514,6 +1527,7 @@ export default function App() {
                           key={job.id}
                           job={job}
                           isSaved={savedJobIds.includes(job.id)}
+                          isViewed={viewedJobSet.has(job.id)}
                           onToggleSave={handleToggleSaveJob}
                           onSelectJob={handleSelectJob}
                         />
@@ -1532,6 +1546,7 @@ export default function App() {
                             key={job.id}
                             job={job}
                             isSaved={savedJobIds.includes(job.id)}
+                            isViewed={viewedJobSet.has(job.id)}
                             onToggleSave={handleToggleSaveJob}
                             onSelectJob={handleSelectJob}
                           />

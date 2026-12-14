@@ -15,7 +15,7 @@
     "accessKeyHash": "$2b$10$p76Uy/XT2pbCp/N7Q4P/xOUknQRB3v9M1FmNKCPAOFoHIA9nqgzFm",
     "failedAttempts": 0,
     "lockoutUntil": null,
-    "loginFailedAttempts": 0,
+    "loginFailedAttempts": 1,
     "loginLockoutUntil": null
   },
   {

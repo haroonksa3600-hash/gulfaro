@@ -2,11 +2,12 @@ import React from 'react';
 import { JobAd, GCC_COUNTRIES } from '../types/job';
 import { storageService } from '../services/storage';
 import { buildTelHref } from '../utils/phoneContact';
-import { Mail, PhoneCall, Bookmark, ShieldCheck } from 'lucide-react';
+import { Mail, PhoneCall, Bookmark, ShieldCheck, Check } from 'lucide-react';
 
 interface JobCompactRowProps {
   job: JobAd;
   isSaved: boolean;
+  isViewed?: boolean;
   onToggleSave: (id: string) => void;
   onSelectJob: (job: JobAd) => void;
 }
@@ -14,6 +15,7 @@ interface JobCompactRowProps {
 export const JobCompactRow: React.FC<JobCompactRowProps> = ({
   job,
   isSaved,
+  isViewed = false,
   onToggleSave,
   onSelectJob
 }) => {
@@ -127,6 +129,16 @@ export const JobCompactRow: React.FC<JobCompactRowProps> = ({
           <span className="font-bold text-slate-900 group-hover:text-teal-700 transition-colors truncate">
             {displayTitle}
           </span>
+          {isViewed && (
+            <span
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-semibold tracking-wide uppercase shrink-0"
+              aria-label="You have viewed this job"
+              title="Viewed"
+            >
+              <Check className="w-2.5 h-2.5 text-teal-700 shrink-0" />
+              <span>VIEWED</span>
+            </span>
+          )}
         </div>
 
         {subtitleParts.length > 0 && (

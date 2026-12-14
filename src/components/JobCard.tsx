@@ -12,12 +12,14 @@ import {
   Building,
   ShieldCheck,
   ArrowRight,
-  ExternalLink
+  ExternalLink,
+  Check
 } from 'lucide-react';
 
 interface JobCardProps {
   job: JobAd;
   isSaved: boolean;
+  isViewed?: boolean;
   onToggleSave: (id: string) => void;
   onSelectJob: (job: JobAd) => void;
 }
@@ -39,6 +41,7 @@ function getSafeHttpUrl(raw?: string): string | null {
 export const JobCard: React.FC<JobCardProps> = ({
   job,
   isSaved,
+  isViewed = false,
   onToggleSave,
   onSelectJob
 }) => {
@@ -179,21 +182,33 @@ export const JobCard: React.FC<JobCardProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={e => {
-              e.stopPropagation();
-              onToggleSave(job.id);
-            }}
-            aria-label={isSaved ? 'Remove from saved jobs' : 'Save this job'}
-            className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
-              isSaved
-                ? 'bg-teal-50 border-teal-300 text-teal-700'
-                : 'border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-teal-700' : ''}`} />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isViewed && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] font-semibold tracking-wide uppercase"
+                aria-label="You have viewed this job"
+                title="Viewed"
+              >
+                <Check className="w-3 h-3 text-teal-700 shrink-0" />
+                <span>VIEWED</span>
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={e => {
+                e.stopPropagation();
+                onToggleSave(job.id);
+              }}
+              aria-label={isSaved ? 'Remove from saved jobs' : 'Save this job'}
+              className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
+                isSaved
+                  ? 'bg-teal-50 border-teal-300 text-teal-700'
+                  : 'border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Bookmark className={`w-4 h-4 ${isSaved ? 'fill-teal-700' : ''}`} />
+            </button>
+          </div>
         </div>
       )}
 

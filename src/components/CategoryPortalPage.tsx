@@ -13,6 +13,7 @@ interface CategoryPortalPageProps {
   categorySlug?: string;
   jobs: JobAd[];
   savedJobIds: string[];
+  viewedJobIds?: string[];
   onToggleSave: (id: string) => void;
   onSelectJob: (job: JobAd) => void;
   onNavigate: (path: string) => void;
@@ -22,10 +23,12 @@ export const CategoryPortalPage: React.FC<CategoryPortalPageProps> = ({
   categorySlug,
   jobs,
   savedJobIds,
+  viewedJobIds = [],
   onToggleSave,
   onSelectJob,
   onNavigate
 }) => {
+  const viewedJobSet = useMemo(() => new Set(viewedJobIds), [viewedJobIds]);
   const [countryFilter, setCountryFilter] = useState<GccCountry | 'all'>('all');
   const [searchInput, setSearchInput] = useState('');
 
@@ -197,6 +200,7 @@ export const CategoryPortalPage: React.FC<CategoryPortalPageProps> = ({
                     key={job.id}
                     job={job}
                     isSaved={savedJobIds.includes(job.id)}
+                    isViewed={viewedJobSet.has(job.id)}
                     onToggleSave={onToggleSave}
                     onSelectJob={onSelectJob}
                   />

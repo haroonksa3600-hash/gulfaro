@@ -1,5 +1,18 @@
 [
   {
+    "actorType": "user",
+    "actorId": "user-seeker-1",
+    "emailOrUsername": "zaid.almansoor@example.com",
+    "event": "login_failed",
+    "success": false,
+    "ip": "127.0.0.1",
+    "userAgent": "node",
+    "reason": "Incorrect password (attempt 1/5)",
+    "suspicious": false,
+    "id": "auth-1797267977436-0d944e",
+    "createdAt": "2026-12-14T17:06:17.436Z"
+  },
+  {
     "actorType": "employer",
     "actorId": "user-emp-2",
     "emailOrUsername": "talent@fingulf-tech.example.com",
