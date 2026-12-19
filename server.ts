@@ -80,7 +80,26 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const isProduction = process.env.NODE_ENV === 'production';
-const PORT = Number(process.env.PORT) || 3000;
+function resolveServerPort(): number {
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--port' || arg === '-p') {
+      const next = Number(args[i + 1]);
+      if (Number.isInteger(next) && next > 0 && next <= 65535) return next;
+    } else if (arg.startsWith('--port=')) {
+      const val = Number(arg.slice('--port='.length));
+      if (Number.isInteger(val) && val > 0 && val <= 65535) return val;
+    }
+  }
+  const envPort = Number(process.env.PORT);
+  if (Number.isInteger(envPort) && envPort > 0 && envPort <= 65535) {
+    return envPort;
+  }
+  return 3000;
+}
+
+const PORT = resolveServerPort();
 const DATA_DIR = process.env.GULFARO_DATA_DIR
   ? path.resolve(process.env.GULFARO_DATA_DIR)
   : path.resolve(__dirname, 'data');
