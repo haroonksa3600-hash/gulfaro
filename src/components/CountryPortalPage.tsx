@@ -10,6 +10,7 @@ import { jobMatchesCategoryFilter } from '../data/categories';
 import { findArticleBySlug } from '../data/careerArticles';
 import { jobMatchesCityFilter } from './HeroSection';
 import { JobCard } from './JobCard';
+import { AdsterraNativeBanner } from './AdsterraNativeBanner';
 import {
   ArrowLeft,
   ArrowRight,
@@ -260,16 +261,19 @@ export const CountryPortalPage: React.FC<CountryPortalPageProps> = ({
               </div>
             ) : (
               <div className="space-y-4">
-                {filteredCountryJobs.map(job => (
-                  <JobCard
-                    key={job.id}
-                    job={job}
-                    isSaved={savedJobIds.includes(job.id)}
-                    isViewed={viewedJobSet.has(job.id)}
-                    onToggleSave={onToggleSave}
-                    onSelectJob={onSelectJob}
-                  />
+                {filteredCountryJobs.map((job, idx) => (
+                  <React.Fragment key={job.id}>
+                    <JobCard
+                      job={job}
+                      isSaved={savedJobIds.includes(job.id)}
+                      isViewed={viewedJobSet.has(job.id)}
+                      onToggleSave={onToggleSave}
+                      onSelectJob={onSelectJob}
+                    />
+                    {idx === 1 && <AdsterraNativeBanner variant="card" />}
+                  </React.Fragment>
                 ))}
+                {filteredCountryJobs.length === 1 && <AdsterraNativeBanner variant="card" />}
               </div>
             )}
           </div>
