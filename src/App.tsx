@@ -48,7 +48,6 @@ import { ManageJobsView } from './components/ManageJobsView';
 import { UnauthorizedView } from './components/UnauthorizedView';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { PWAInstallModal } from './components/PWAInstallModal';
-import { AdsterraGlobalScripts } from './components/AdsterraGlobalScripts';
 import { AdsterraNativeBanner } from './components/AdsterraNativeBanner';
 import {
   Filter,
@@ -992,48 +991,6 @@ export default function App() {
   ];
   const matchedInfoRoute = publicInfoRoutes.find(r => normalizedPath === `/${r}`);
 
-  const isPublicAdAllowedRoute = (() => {
-    if (activeTab === 'auth' || activeTab === 'dashboard' || activeTab === 'my-jobs') return false;
-    if (isRegisterModalOpen || isPostModalOpen) return false;
-    if (jobNotFoundSlug || isJobLoading) return false;
-
-    const excludedPrefixes = [
-      '/admin',
-      '/super-admin',
-      '/verify-email',
-      '/forgot-password',
-      '/reset-password',
-      '/unauthorized',
-      '/post-job',
-      '/post',
-      '/my-job-posts',
-      '/manage-jobs',
-      '/login',
-      '/signin',
-      '/signup',
-      '/register',
-      '/dashboard',
-      '/employer-dashboard'
-    ];
-    if (excludedPrefixes.some(prefix => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`))) {
-      return false;
-    }
-
-    if (selectedJob) return true;
-    if (matchedInfoRoute) return true;
-    if (normalizedPath === '/') return true;
-    if (normalizedPath === '/career-advice') return true;
-    const careerMatch = normalizedPath.match(/^\/career-advice\/([^/]+)$/i);
-    if (careerMatch && findArticleBySlug(decodeURIComponent(careerMatch[1]))) return true;
-    if (normalizedPath === '/countries' || activeTab === 'countries') return true;
-    const cMatch = normalizedPath.match(/^\/country\/([^/]+)$/i);
-    if (cMatch && findCountryMetaBySlug(decodeURIComponent(cMatch[1]))) return true;
-    if (normalizedPath === '/categories') return true;
-    const catMatch = normalizedPath.match(/^\/category\/([^/]+)$/i);
-    if (catMatch && findCategoryMetaBySlug(decodeURIComponent(catMatch[1]))) return true;
-    return false;
-  })();
-
   const renderMainBody = () => {
     if (normalizedPath === '/verify-email' || currentPath.startsWith('/verify-email')) {
       return (
@@ -1745,8 +1702,6 @@ export default function App() {
         isInstalled={isPWAInstalled}
         platformOverride={modalPlatform}
       />
-
-      <AdsterraGlobalScripts enabled={isPublicAdAllowedRoute} />
     </div>
   );
 }
